@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  # Service Backend (API)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/usr/src/app
+      - /usr/src/app/node_modules
+    command: npm run start:dev
+
+  # Service Frontend (Web)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    # Commande pour lancer Vite en mode host
+    command: npm run dev -- --host 
+
+  # Base de données (PostgreSQL) - Pour plus tard
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: collector_db
+    ports:
+      - "5432:5432"
