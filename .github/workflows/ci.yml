@@ -1,0 +1,61 @@
+name: CI Pipeline Collector
+
+# Quand est-ce que ça se lance ?
+on:
+  push:
+    branches: [ "main", "feature/*" ] # Sur chaque push vers main ou une feature
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  # --- JOB 1 : Vérification du Backend (NestJS) ---
+  backend-check:
+    name: Backend Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend # On se place dans le dossier backend
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Installation de Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Installation des dépendances
+        run: npm ci # 'ci' est plus strict et rapide que 'install' pour les serveurs
+
+      - name: Vérification de la compilation (Build)
+        run: npm run build
+
+      # Tu pourras décommenter cette ligne plus tard quand on aura des vrais tests
+      # - name: Exécution des tests unitaires
+      #   run: npm run test
+
+  # --- JOB 2 : Vérification du Frontend (React) ---
+  frontend-check:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend # On se place dans le dossier frontend
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Installation de Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Vérification de la compilation (Build)
+        run: npm run build
