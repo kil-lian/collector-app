@@ -7,6 +7,21 @@ on:
     branches: [ "main" ]
 
 jobs:
+  # ─── Auth Service ─────────────────────────────────────
+  auth-quality:
+    name: Auth Service - Lint, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./auth-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+
   # ─── Catalog Service ──────────────────────────────────
   catalog-quality:
     name: Catalog Service - Lint, Test & Build
@@ -19,8 +34,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: catalog-service/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -37,8 +50,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: orders-service/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -55,8 +66,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: notifications-service/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -73,8 +82,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run build
@@ -83,10 +90,17 @@ jobs:
   docker-check:
     name: Docker Build Check
     runs-on: ubuntu-latest
-    needs: [catalog-quality, orders-quality, notifications-quality, frontend-quality]
+    needs: [auth-quality, catalog-quality, orders-quality, notifications-quality, frontend-quality]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+
+      - name: Build Auth Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./auth-service
+          push: false
+          tags: collector/auth-service:latest
 
       - name: Build Catalog Service
         uses: docker/build-push-action@v5
@@ -146,3 +160,75 @@ jobs:
           scan-ref: './notifications-service'
           format: 'table'
           severity: 'CRITICAL,HIGH'
+
+      - name: Scan auth-service dependencies
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './auth-service'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+
+  # ─── Tests d'API (stack Docker) ───────────────────────
+  api-tests:
+    name: API Tests
+    runs-on: ubuntu-latest
+    needs: docker-check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env for CI
+        run: |
+          cat << 'ENVFILE' > .env
+          POSTGRES_USER=collector_admin
+          POSTGRES_PASSWORD=CiTest2024
+          POSTGRES_DB=postgres
+          CATALOG_DB_NAME=catalog_db
+          ORDERS_DB_NAME=orders_db
+          NOTIFICATIONS_DB_NAME=notifications_db
+          AUTH_DB_NAME=auth_db
+          RABBITMQ_DEFAULT_USER=collector_broker
+          RABBITMQ_DEFAULT_PASS=CiTest2024
+          RABBITMQ_URL=amqp://collector_broker:CiTest2024@rabbitmq:5672
+          JWT_SECRET=CiJwtSecret2024
+          ADMIN_SECRET=CiAdminSecret2024
+          ADMIN_DEFAULT_EMAIL=admin@collector.com
+          ADMIN_DEFAULT_PASSWORD=Admin123!
+          CATALOG_SERVICE_URL=http://catalog-service:3001
+          AUTH_SERVICE_URL=http://auth-service:3004
+          ENVFILE
+
+      - name: Start stack
+        run: docker compose up -d --build
+        env:
+          DOCKER_BUILDKIT: 1
+
+      - name: Wait for services
+        run: |
+          echo "Waiting for services to be ready..."
+          for i in $(seq 1 40); do
+            code_auth=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3004/api/auth/login -H "Content-Type: application/json" -d '{"email":"x","password":"x"}' 2>/dev/null || echo "000")
+            code_catalog=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3001/api/catalog/items 2>/dev/null || echo "000")
+            if [ "$code_auth" = "401" ] || [ "$code_auth" = "200" ]; then
+              if [ "$code_catalog" = "200" ]; then
+                echo "Services ready (auth=$code_auth, catalog=$code_catalog)."
+                break
+              fi
+            fi
+            if [ "$i" -eq 40 ]; then echo "Timeout waiting for services (auth=$code_auth, catalog=$code_catalog)"; exit 1; fi
+            sleep 3
+          done
+          sleep 5
+
+      - name: Run API tests
+        run: node api-tests/run.mjs
+        env:
+          AUTH_URL: http://localhost:3004
+          CATALOG_URL: http://localhost:3001
+          NOTIFICATIONS_URL: http://localhost:3003
+          ADMIN_DEFAULT_EMAIL: admin@collector.com
+          ADMIN_DEFAULT_PASSWORD: Admin123!
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
