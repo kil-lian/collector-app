@@ -1,35 +1,300 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
 import './App.css'
 
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+
+type Item = {
+  id: string;
+  title: string;
+  description: string;
+  price: number | string;
+  photos: string[];
+  status: 'PENDING' | 'ACTIVE' | 'REFUSED' | 'SOLD';
+};
+
+type Notification = {
+  id: string;
+  type: string;
+  message: string;
+  createdAt: string;
+};
+
+const CATALOG_API = 'http://localhost:3001';
+const NOTIFICATIONS_API = 'http://localhost:3003';
+
+type ListFilter = 'ACTIVE' | 'ALL' | 'PENDING';
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [items, setItems] = useState<Item[]>([]);
+  const [pendingItems, setPendingItems] = useState<Item[]>([]);
+  const [listFilter, setListFilter] = useState<ListFilter>('ACTIVE');
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [price, setPrice] = useState<number | ''>('');
+  const [photos, setPhotos] = useState('');
+
+  const sellerIdStub = '00000000-0000-0000-0000-000000000000';
+
+  async function fetchItems(status?: ListFilter | 'REFUSED') {
+    try {
+      setLoading(true);
+      setError(null);
+      const q = status ? `?status=${status}` : '?status=ACTIVE';
+      const res = await fetch(`${CATALOG_API}/api/catalog/items${q}`);
+      if (!res.ok) throw new Error(`Erreur API ${res.status}`);
+      setItems(await res.json());
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur chargement catalogue');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function fetchPendingItems() {
+    try {
+      const res = await fetch(`${CATALOG_API}/api/catalog/items?status=PENDING`);
+      if (!res.ok) return;
+      setPendingItems(await res.json());
+    } catch {
+      /* silencieux */
+    }
+  }
+
+  async function fetchNotifications() {
+    try {
+      const res = await fetch(`${NOTIFICATIONS_API}/api/notifications`);
+      if (!res.ok) return;
+      setNotifications(await res.json());
+    } catch {
+      /* silencieux – le service notifications peut ne pas être prêt */
+    }
+  }
+
+  useEffect(() => {
+    void fetchItems(listFilter);
+    void fetchNotifications();
+    void fetchPendingItems();
+    const interval = setInterval(fetchNotifications, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    void fetchItems(listFilter);
+  }, [listFilter]);
+
+  async function updateItemStatus(itemId: string, newStatus: 'ACTIVE' | 'REFUSED') {
+    try {
+      const res = await fetch(`${CATALOG_API}/api/catalog/items/${itemId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (!res.ok) throw new Error('Erreur mise à jour statut');
+      await fetchPendingItems();
+      await fetchItems(listFilter);
+      setTimeout(fetchNotifications, 500);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur modération');
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!title || !description || !price) {
+      setError('Merci de remplir tous les champs obligatoires.');
+      return;
+    }
+
+    try {
+      setError(null);
+      const payload = {
+        title,
+        description,
+        price: Number(price),
+        photos: photos.split(',').map((p) => p.trim()).filter((p) => p.length > 0),
+        sellerId: sellerIdStub,
+      };
+
+      const res = await fetch(`${CATALOG_API}/api/catalog/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        const message = body?.message ?? `Erreur API ${res.status}`;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message);
+      }
+
+      setTitle('');
+      setDescription('');
+      setPrice('');
+      setPhotos('');
+      await fetchItems(listFilter);
+      await fetchPendingItems();
+      setTimeout(fetchNotifications, 1500);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erreur lors de la création de l'annonce");
+    }
+  }
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
+    <div className="app">
+      <header className="app-header">
+        <h1>Collector.shop</h1>
+        <p className="subtitle">
+          Marketplace d&apos;objets de collection entre particuliers – Prototype V1 (microservices)
         </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+      </header>
+
+      <main className="layout">
+        {/* ─── Colonne gauche : formulaire + notifications ─── */}
+        <div className="left-col">
+          <section className="panel">
+            <h2>Publier une annonce</h2>
+            <form onSubmit={handleSubmit} className="form">
+              <label>
+                Titre
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Figurine Star Wars édition limitée"
+                  required
+                />
+              </label>
+
+              <label>
+                Description
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="État neuf, boîte d'origine..."
+                  required
+                />
+              </label>
+
+              <label>
+                Prix (€)
+                <input
+                  type="number"
+                  min={0.5}
+                  step={0.01}
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                  required
+                />
+              </label>
+
+              <label>
+                Photos (URLs séparées par des virgules)
+                <input
+                  type="text"
+                  value={photos}
+                  onChange={(e) => setPhotos(e.target.value)}
+                  placeholder="https://exemple.com/photo1.jpg"
+                />
+              </label>
+
+              <button type="submit">Publier l&apos;annonce</button>
+            </form>
+            <p className="form-hint">Les nouvelles annonces sont en attente de modération avant d’apparaître dans le catalogue.</p>
+
+            {error && <p className="error">{error}</p>}
+          </section>
+
+          <section className="panel notifications-panel">
+            <h2>Notifications <span className="badge">{notifications.length}</span></h2>
+            {notifications.length === 0 && <p className="muted">Aucune notification.</p>}
+            <ul className="notif-list">
+              {notifications.map((n) => (
+                <li key={n.id} className="notif-item">
+                  <span className={`notif-type notif-${n.type.toLowerCase()}`}>{n.type}</span>
+                  <span className="notif-msg">{n.message}</span>
+                  <span className="notif-date">
+                    {new Date(n.createdAt).toLocaleTimeString('fr-FR')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        {/* ─── Colonne droite : catalogue + modération ─── */}
+        <section className="panel">
+          <h2>Modération (annonces en attente)</h2>
+          {pendingItems.length === 0 && <p className="muted">Aucune annonce en attente.</p>}
+          <ul className="moderation-list">
+            {pendingItems.map((item) => (
+              <li key={item.id} className="moderation-item">
+                <span className="moderation-title">{item.title}</span>
+                <span className="moderation-price">{Number(item.price || 0).toFixed(2)} €</span>
+                <div className="moderation-actions">
+                  <button type="button" onClick={() => updateItemStatus(item.id, 'ACTIVE')}>
+                    Approuver
+                  </button>
+                  <button type="button" onClick={() => updateItemStatus(item.id, 'REFUSED')} className="btn-refuse">
+                    Refuser
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel">
+          <h2>Catalogue</h2>
+          <div className="filter-tabs">
+            <button type="button" className={listFilter === 'ACTIVE' ? 'active' : ''} onClick={() => setListFilter('ACTIVE')}>
+              Actives
+            </button>
+            <button type="button" className={listFilter === 'PENDING' ? 'active' : ''} onClick={() => setListFilter('PENDING')}>
+              En attente
+            </button>
+            <button type="button" className={listFilter === 'ALL' ? 'active' : ''} onClick={() => setListFilter('ALL')}>
+              Toutes
+            </button>
+          </div>
+          {loading && <p>Chargement…</p>}
+          {!loading && items.length === 0 && (
+            <p className="muted">
+              {listFilter === 'ACTIVE' && 'Aucune annonce active pour le moment.'}
+              {listFilter === 'PENDING' && 'Aucune annonce en attente.'}
+              {listFilter === 'ALL' && 'Aucune annonce.'}
+            </p>
+          )}
+          <ul className="items-grid">
+            {items.map((item) => (
+              <li key={item.id} className="item-card">
+                {item.photos?.[0] && (
+                  <img src={item.photos[0]} alt={item.title} className="item-photo" />
+                )}
+                <div className="item-body">
+                  <h3 className="item-title">{item.title}</h3>
+                  <p className="item-price">{Number(item.price || 0).toFixed(2)} €</p>
+                  <p className="item-description">{item.description}</p>
+                  <span className={`status status-${item.status.toLowerCase()}`}>
+                    {item.status}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+
+      <footer className="app-footer">
+        <p>
+          Services : Catalog <code>:3001</code> · Orders <code>:3002</code> · Notifications <code>:3003</code> · RabbitMQ <code>:15672</code> · Adminer <code>:8080</code>
+        </p>
+      </footer>
+    </div>
+  );
 }
 
-export default App
+export default App;

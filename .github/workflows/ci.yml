@@ -7,26 +7,63 @@ on:
     branches: [ "main" ]
 
 jobs:
-  # --- JOB 1 : Vérification du Code Backend ---
-  backend-quality:
-    name: Backend - Code Quality & Build
+  # ─── Catalog Service ──────────────────────────────────
+  catalog-quality:
+    name: Catalog Service - Lint, Test & Build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: ./catalog-service
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: catalog-service/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
 
-  # --- JOB 2 : Vérification du Code Frontend ---
+  # ─── Orders Service ───────────────────────────────────
+  orders-quality:
+    name: Orders Service - Lint, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./orders-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: orders-service/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  # ─── Notifications Service ────────────────────────────
+  notifications-quality:
+    name: Notifications Service - Lint, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./notifications-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: notifications-service/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  # ─── Frontend ─────────────────────────────────────────
   frontend-quality:
-    name: Frontend - Code Quality & Build
+    name: Frontend - Lint & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,71 +76,73 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
 
-  # --- JOB 3 : Vérification Docker (NOUVEAU) ---
+  # ─── Docker Build Check ──────────────────────────────
   docker-check:
     name: Docker Build Check
     runs-on: ubuntu-latest
-    needs: [backend-quality, frontend-quality] # On attend que le code soit bon avant de tester Docker
+    needs: [catalog-quality, orders-quality, notifications-quality, frontend-quality]
     steps:
-      - name: Récupération du code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Configuration de Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Construction Image Backend
+      - name: Build Catalog Service
         uses: docker/build-push-action@v5
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: false # On ne pousse pas vers le Hub pour l'instant (juste un test)
-          tags: collector-backend:latest
+          context: ./catalog-service
+          push: false
+          tags: collector/catalog-service:latest
 
-      - name: Construction Image Frontend
+      - name: Build Orders Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./orders-service
+          push: false
+          tags: collector/orders-service:latest
+
+      - name: Build Notifications Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./notifications-service
+          push: false
+          tags: collector/notifications-service:latest
+
+      - name: Build Frontend
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
-          file: ./frontend/Dockerfile
           push: false
-          tags: collector-frontend:latest
+          tags: collector/frontend:latest
 
+  # ─── Security Scan (Trivy) ───────────────────────────
+  security-scan:
+    name: Security - Trivy Vulnerability Scan
+    runs-on: ubuntu-latest
+    needs: docker-check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan catalog-service dependencies
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './catalog-service'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
 
-  # ==========================================
-  # FUTURES ÉTAPES
-  # ==========================================
+      - name: Scan orders-service dependencies
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './orders-service'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
 
-  # TODO 1: TESTS AUTOMATISÉS (Critère: Au moins 2 types de tests)
-  # test-app:
-  #   name: Tests Unitaires et Intégration
-  #   needs: [backend-quality, frontend-quality]
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - run: npm run test:unit      # Test 1 : Unitaire
-  #     - run: npm run test:e2e       # Test 2 : Bout en bout / Intégration
-
-  # TODO 2: SÉCURITÉ / DEVSECOPS (Critère: Scan de vulnérabilités)
-  # security-scan:
-  #   name: Analyse de vulnérabilités (Trivy / SonarQube)
-  #   needs: docker-check
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Scan de l'image Docker avec Trivy
-  #       uses: aquasecurity/trivy-action@master
-  #       with:
-  #         image-ref: 'collector-backend:latest'
-  #         format: 'table'
-  #         exit-code: '1' # Fait planter le pipeline si faille CRITIQUE trouvée
-  #         severity: 'CRITICAL,HIGH'
-
-  # TODO 3: DÉPLOIEMENT CONTINU (CD) (Critère: Orchestrateur / Cloud Azure)
-  # deploy-azure-aks:
-  #   name: Déploiement sur Azure Kubernetes Service
-  #   needs: [test-app, security-scan]
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Push de l'image sur Azure Container Registry (ACR)
-  #       run: docker push monregistry.azurecr.io/collector-backend:latest
-  #     - name: Mise à jour du cluster AKS (kubectl apply)
-  #       run: kubectl apply -f ./k8s/deployment.yaml
+      - name: Scan notifications-service dependencies
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './notifications-service'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
