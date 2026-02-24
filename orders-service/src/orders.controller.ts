@@ -1,6 +1,6 @@
 import { Controller, Post, UseGuards, Request, Body, Get, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { KeycloakAuthGuard } from './auth/keycloak.guard';
+import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersService } from './orders.service';
 
@@ -10,15 +10,15 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @ApiBearerAuth()
-  @UseGuards(KeycloakAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @Post()
   @ApiOperation({ summary: 'Créer une commande (appel REST synchrone vers catalog-service pour le prix)' })
-  async createOrder(@Request() req: any, @Body() orderDto: CreateOrderDto) {
-    return this.ordersService.create(req.user.keycloakId, orderDto);
+  async createOrder(@Request() req: { user: { id: string } }, @Body() orderDto: CreateOrderDto) {
+    return this.ordersService.create(req.user.id, orderDto);
   }
 
   @ApiBearerAuth()
-  @UseGuards(KeycloakAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @Post(':id/escrow')
   @ApiOperation({ summary: 'Paiement séquestre (escrow) d\'une commande' })
   async escrowPayment(@Param('id') id: string) {
@@ -26,10 +26,10 @@ export class OrdersController {
   }
 
   @ApiBearerAuth()
-  @UseGuards(KeycloakAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @Get('me')
   @ApiOperation({ summary: 'Mes commandes' })
-  async getMyOrders(@Request() req: any) {
-    return this.ordersService.findByUser(req.user.keycloakId);
+  async getMyOrders(@Request() req: { user: { id: string } }) {
+    return this.ordersService.findByUser(req.user.id);
   }
 }

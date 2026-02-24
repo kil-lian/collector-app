@@ -24,11 +24,12 @@
 | catalog-service       | 3001 | catalog_db    | CRUD items, statut, prix ; émet events RMQ |
 | orders-service        | 3002 | orders_db     | Création commande (appel catalog pour prix), escrow, « mes commandes » |
 | notifications-service | 3003 | notifications_db | Consomme events RMQ, stocke notifications, GET /api/notifications |
+| auth-service          | 3004 | auth_db          | Inscription, connexion JWT, rôles USER/ADMIN, seed-admin (ADMIN_SECRET) |
 
 ### Sécurité et config
 
 - **Secrets** : tout est dans `.env` (user/mot de passe Postgres, RabbitMQ). Fichier ignoré par Git ; `.env.example` documente les variables.
-- **Auth** : stub Keycloak (guard qui renvoie toujours un user fictif) ; pas encore d’intégration Keycloak réelle.
+- **Auth** : auth-service (NestJS, port 3004) : POST /api/auth/register, POST /api/auth/login (JWT), GET /api/auth/me, POST /api/auth/seed-admin (création admin protégée par ADMIN_SECRET). Catalog et orders utilisent JwtAuthGuard + même JWT_SECRET ; modération (PATCH status) réservée aux rôles ADMIN.
 - **CORS** : activé côté API. Pas de HTTPS dans le Compose (local dev).
 
 ### CI/CD (GitHub Actions)
@@ -89,7 +90,8 @@ collector-app/
 ├── catalog-service/       # NestJS, port 3001, RMQ publisher
 ├── orders-service/        # NestJS, port 3002, appelle catalog-service en REST
 ├── notifications-service/ # NestJS, port 3003, RMQ consumer + REST GET /api/notifications
-├── frontend/              # React + Vite, port 5173
+├── auth-service/          # NestJS, port 3004, register/login JWT, rôles USER/ADMIN
+├── frontend/              # React + Vite, port 5173 (login, register, token, modération si admin)
 └── CONTEXTE-POUR-IA.md    # Ce fichier
 ```
 

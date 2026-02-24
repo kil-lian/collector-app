@@ -34,11 +34,11 @@ describe('CatalogService', () => {
   });
 
   describe('create', () => {
-    it('creates an item with ACTIVE status and emits item.created', async () => {
+    it('creates an item with PENDING status and emits item.created', async () => {
       const dto = { title: 'Figurine', description: 'Rare Star Wars', price: 120, photos: ['http://p.jpg'], sellerId: 's1' };
       const result = await service.create(dto);
 
-      expect(mockRepo.create).toHaveBeenCalledWith({ ...dto, status: ItemStatus.ACTIVE });
+      expect(mockRepo.create).toHaveBeenCalledWith({ ...dto, status: ItemStatus.PENDING_MODERATION });
       expect(mockRepo.save).toHaveBeenCalled();
       expect(mockRmq.emit).toHaveBeenCalledWith('item.created', expect.objectContaining({
         itemId: 'uuid-1',

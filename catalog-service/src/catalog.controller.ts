@@ -1,19 +1,24 @@
-import { Controller, Get, Post, Patch, Param, Body, Query, BadRequestException } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBody, ApiQuery } from '@nestjs/swagger';
+import { Controller, Get, Post, Patch, Param, Body, Query, BadRequestException, UseGuards, Request } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBody, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { ItemStatus } from './entities/item.entity';
 import { CatalogService } from './catalog.service';
 import { CreateItemDto } from './dto/create-item.dto';
+import { JwtAuthGuard } from './auth/jwt-auth.guard';
+import { RolesGuard } from './auth/roles.guard';
+import { Roles } from './auth/roles.decorator';
 
 @ApiTags('Catalog')
 @Controller('api/catalog/items')
 export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
   @Post()
-  @ApiOperation({ summary: 'Créer une annonce (publiée directement pour le POC)' })
+  @ApiOperation({ summary: 'Créer une annonce (authentification requise)' })
   @ApiBody({ type: CreateItemDto })
-  createItem(@Body() dto: CreateItemDto) {
-    return this.catalogService.create(dto);
+  createItem(@Body() dto: CreateItemDto, @Request() req: { user: { id: string } }) {
+    return this.catalogService.create({ ...dto, sellerId: req.user.id });
   }
 
   @Get()
@@ -34,6 +39,9 @@ export class CatalogController {
     return this.catalogService.findOne(id);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Patch(':id/status')
   @ApiOperation({ summary: 'Changer le statut (modération admin)' })
   updateStatus(@Param('id') id: string, @Body('status') newStatus: ItemStatus) {

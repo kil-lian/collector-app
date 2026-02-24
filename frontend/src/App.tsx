@@ -1,6 +1,6 @@
 import './App.css'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import type { FormEvent } from 'react';
 
 type Item = {
@@ -19,12 +19,20 @@ type Notification = {
   createdAt: string;
 };
 
+type User = { id: string; email: string; role: string };
+
+const AUTH_API = 'http://localhost:3004';
 const CATALOG_API = 'http://localhost:3001';
 const NOTIFICATIONS_API = 'http://localhost:3003';
+
+const TOKEN_KEY = 'collector_token';
 
 type ListFilter = 'ACTIVE' | 'ALL' | 'PENDING';
 
 function App() {
+  const [token, setTokenState] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(!!token);
   const [items, setItems] = useState<Item[]>([]);
   const [pendingItems, setPendingItems] = useState<Item[]>([]);
   const [listFilter, setListFilter] = useState<ListFilter>('ACTIVE');
@@ -32,12 +40,105 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [showAuth, setShowAuth] = useState<'login' | 'register' | null>(null);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState<number | ''>('');
   const [photos, setPhotos] = useState('');
 
-  const sellerIdStub = '00000000-0000-0000-0000-000000000000';
+  const setToken = useCallback((t: string | null) => {
+    setTokenState(t);
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setUser(null);
+      setAuthLoading(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${AUTH_API}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          setToken(null);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) setUser(data);
+      } catch {
+        if (!cancelled) setToken(null);
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token, setToken]);
+
+  function authHeaders(): Record<string, string> {
+    if (!token) return {};
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await fetch(`${AUTH_API}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.message || 'Connexion impossible');
+      }
+      const { access_token, user: u } = await res.json();
+      setToken(access_token);
+      setUser(u);
+      setShowAuth(null);
+      setAuthEmail('');
+      setAuthPassword('');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur connexion');
+    }
+  }
+
+  async function handleRegister(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await fetch(`${AUTH_API}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.message || 'Inscription impossible');
+      }
+      const { access_token, user: u } = await res.json();
+      setToken(access_token);
+      setUser(u);
+      setShowAuth(null);
+      setAuthEmail('');
+      setAuthPassword('');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur inscription');
+    }
+  }
+
+  function handleLogout() {
+    setToken(null);
+    setUser(null);
+  }
 
   async function fetchItems(status?: ListFilter | 'REFUSED') {
     try {
@@ -70,7 +171,7 @@ function App() {
       if (!res.ok) return;
       setNotifications(await res.json());
     } catch {
-      /* silencieux – le service notifications peut ne pas être prêt */
+      /* silencieux */
     }
   }
 
@@ -90,7 +191,7 @@ function App() {
     try {
       const res = await fetch(`${CATALOG_API}/api/catalog/items/${itemId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ status: newStatus }),
       });
       if (!res.ok) throw new Error('Erreur mise à jour statut');
@@ -104,8 +205,19 @@ function App() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!user) {
+      setError('Connectez-vous pour publier une annonce.');
+      setShowAuth('login');
+      return;
+    }
     if (!title || !description || !price) {
       setError('Merci de remplir tous les champs obligatoires.');
+      return;
+    }
+
+    const photoList = photos.split(',').map((p) => p.trim()).filter((p) => p.length > 0);
+    if (photoList.length === 0) {
+      setError('Indiquez au moins une URL de photo.');
       return;
     }
 
@@ -115,13 +227,12 @@ function App() {
         title,
         description,
         price: Number(price),
-        photos: photos.split(',').map((p) => p.trim()).filter((p) => p.length > 0),
-        sellerId: sellerIdStub,
+        photos: photoList,
       };
 
       const res = await fetch(`${CATALOG_API}/api/catalog/items`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(payload),
       });
 
@@ -143,6 +254,8 @@ function App() {
     }
   }
 
+  const isAdmin = user?.role === 'ADMIN';
+
   return (
     <div className="app">
       <header className="app-header">
@@ -150,61 +263,118 @@ function App() {
         <p className="subtitle">
           Marketplace d&apos;objets de collection entre particuliers – Prototype V1 (microservices)
         </p>
+        <div className="header-auth">
+          {authLoading && <span className="muted">Chargement…</span>}
+          {!authLoading && !user && (
+            <>
+              <button type="button" onClick={() => setShowAuth(showAuth === 'login' ? null : 'login')}>
+                Connexion
+              </button>
+              <button type="button" onClick={() => setShowAuth(showAuth === 'register' ? null : 'register')}>
+                Inscription
+              </button>
+            </>
+          )}
+          {!authLoading && user && (
+            <>
+              <span className="user-info">
+                {user.email} {isAdmin && <span className="role-badge">Admin</span>}
+              </span>
+              <button type="button" onClick={handleLogout}>Déconnexion</button>
+            </>
+          )}
+        </div>
       </header>
 
+      {(showAuth === 'login' || showAuth === 'register') && (
+        <section className="panel auth-panel">
+          <h2>{showAuth === 'login' ? 'Connexion' : 'Inscription'}</h2>
+          <form onSubmit={showAuth === 'login' ? handleLogin : handleRegister} className="form">
+            <label>
+              Email
+              <input
+                type="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                required
+                autoComplete="email"
+              />
+            </label>
+            <label>
+              Mot de passe
+              <input
+                type="password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                required
+                minLength={showAuth === 'register' ? 8 : undefined}
+                autoComplete={showAuth === 'login' ? 'current-password' : 'new-password'}
+              />
+            </label>
+            {showAuth === 'register' && (
+              <p className="form-hint">Minimum 8 caractères.</p>
+            )}
+            <button type="submit">{showAuth === 'login' ? 'Se connecter' : 'Créer un compte'}</button>
+            <button type="button" className="btn-secondary" onClick={() => setShowAuth(null)}>
+              Annuler
+            </button>
+          </form>
+        </section>
+      )}
+
       <main className="layout">
-        {/* ─── Colonne gauche : formulaire + notifications ─── */}
         <div className="left-col">
           <section className="panel">
             <h2>Publier une annonce</h2>
-            <form onSubmit={handleSubmit} className="form">
-              <label>
-                Titre
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Figurine Star Wars édition limitée"
-                  required
-                />
-              </label>
-
-              <label>
-                Description
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="État neuf, boîte d'origine..."
-                  required
-                />
-              </label>
-
-              <label>
-                Prix (€)
-                <input
-                  type="number"
-                  min={0.5}
-                  step={0.01}
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                  required
-                />
-              </label>
-
-              <label>
-                Photos (URLs séparées par des virgules)
-                <input
-                  type="text"
-                  value={photos}
-                  onChange={(e) => setPhotos(e.target.value)}
-                  placeholder="https://exemple.com/photo1.jpg"
-                />
-              </label>
-
-              <button type="submit">Publier l&apos;annonce</button>
-            </form>
-            <p className="form-hint">Les nouvelles annonces sont en attente de modération avant d’apparaître dans le catalogue.</p>
-
+            {!user ? (
+              <p className="muted">Connectez-vous pour publier une annonce.</p>
+            ) : (
+              <>
+                <form onSubmit={handleSubmit} className="form">
+                  <label>
+                    Titre
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Figurine Star Wars édition limitée"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Description
+                    <textarea
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="État neuf, boîte d'origine..."
+                      required
+                    />
+                  </label>
+                  <label>
+                    Prix (€)
+                    <input
+                      type="number"
+                      min={0.5}
+                      step={0.01}
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Photos (URLs séparées par des virgules, au moins une)
+                    <input
+                      type="text"
+                      value={photos}
+                      onChange={(e) => setPhotos(e.target.value)}
+                      placeholder="https://exemple.com/photo1.jpg"
+                    />
+                  </label>
+                  <button type="submit">Publier l&apos;annonce</button>
+                </form>
+                <p className="form-hint">Les nouvelles annonces sont en attente de modération.</p>
+              </>
+            )}
             {error && <p className="error">{error}</p>}
           </section>
 
@@ -225,27 +395,28 @@ function App() {
           </section>
         </div>
 
-        {/* ─── Colonne droite : catalogue + modération ─── */}
-        <section className="panel">
-          <h2>Modération (annonces en attente)</h2>
-          {pendingItems.length === 0 && <p className="muted">Aucune annonce en attente.</p>}
-          <ul className="moderation-list">
-            {pendingItems.map((item) => (
-              <li key={item.id} className="moderation-item">
-                <span className="moderation-title">{item.title}</span>
-                <span className="moderation-price">{Number(item.price || 0).toFixed(2)} €</span>
-                <div className="moderation-actions">
-                  <button type="button" onClick={() => updateItemStatus(item.id, 'ACTIVE')}>
-                    Approuver
-                  </button>
-                  <button type="button" onClick={() => updateItemStatus(item.id, 'REFUSED')} className="btn-refuse">
-                    Refuser
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {isAdmin && (
+          <section className="panel">
+            <h2>Modération (annonces en attente)</h2>
+            {pendingItems.length === 0 && <p className="muted">Aucune annonce en attente.</p>}
+            <ul className="moderation-list">
+              {pendingItems.map((item) => (
+                <li key={item.id} className="moderation-item">
+                  <span className="moderation-title">{item.title}</span>
+                  <span className="moderation-price">{Number(item.price || 0).toFixed(2)} €</span>
+                  <div className="moderation-actions">
+                    <button type="button" onClick={() => updateItemStatus(item.id, 'ACTIVE')}>
+                      Approuver
+                    </button>
+                    <button type="button" onClick={() => updateItemStatus(item.id, 'REFUSED')} className="btn-refuse">
+                      Refuser
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="panel">
           <h2>Catalogue</h2>
@@ -290,7 +461,7 @@ function App() {
 
       <footer className="app-footer">
         <p>
-          Services : Catalog <code>:3001</code> · Orders <code>:3002</code> · Notifications <code>:3003</code> · RabbitMQ <code>:15672</code> · Adminer <code>:8080</code>
+          Services : Auth <code>:3004</code> · Catalog <code>:3001</code> · Orders <code>:3002</code> · Notifications <code>:3003</code> · RabbitMQ <code>:15672</code> · Adminer <code>:8080</code>
         </p>
       </footer>
     </div>

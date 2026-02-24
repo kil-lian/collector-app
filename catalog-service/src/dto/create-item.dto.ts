@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsNumber, IsString, IsUUID, IsUrl, Min, MinLength } from 'class-validator';
+import { ArrayMinSize, IsArray, IsNumber, IsString, IsUrl, Min, MinLength } from 'class-validator';
 
 export class CreateItemDto {
   @ApiProperty({ example: 'Figurine Star Wars édition limitée' })
@@ -22,8 +22,4 @@ export class CreateItemDto {
   @ArrayMinSize(1)
   @IsUrl({}, { each: true })
   photos: string[];
-
-  @ApiProperty({ example: '00000000-0000-0000-0000-000000000000' })
-  @IsUUID()
-  sellerId: string;
 }
