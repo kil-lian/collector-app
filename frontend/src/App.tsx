@@ -181,10 +181,6 @@ function App() {
     void fetchPendingItems();
     const interval = setInterval(fetchNotifications, 5000);
     return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    void fetchItems(listFilter);
   }, [listFilter]);
 
   async function updateItemStatus(itemId: string, newStatus: 'ACTIVE' | 'REFUSED') {
