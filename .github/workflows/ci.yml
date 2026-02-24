@@ -136,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: docker-check
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4 
       - name: Scan catalog-service dependencies
         uses: aquasecurity/trivy-action@master
         with:
@@ -207,9 +207,9 @@ jobs:
         run: |
           echo "Waiting for services to be ready..."
           for i in $(seq 1 40); do
-            code_auth=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3004/api/auth/login -H "Content-Type: application/json" -d '{"email":"x","password":"x"}' 2>/dev/null || echo "000")
+            code_auth=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3004/api/auth/login -H "Content-Type: application/json" -d '{"email":"test@gmail.com","password":"test123!"}' 2>/dev/null || echo "000")
             code_catalog=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3001/api/catalog/items 2>/dev/null || echo "000")
-            if [ "$code_auth" = "401" ] || [ "$code_auth" = "200" ]; then
+            if [ "$code_auth" = "400" ] || [ "$code_auth" = "401" ] || [ "$code_auth" = "200" ]; then
               if [ "$code_catalog" = "200" ]; then
                 echo "Services ready (auth=$code_auth, catalog=$code_catalog)."
                 break
