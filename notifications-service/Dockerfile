@@ -1,7 +1,7 @@
 FROM node:22-alpine
 WORKDIR /usr/src/app
 COPY package*.json ./
-RUN npm ci
+RUN npm install
 COPY . .
 EXPOSE 3003
 CMD ["npm", "run", "start:dev"]

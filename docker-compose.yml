@@ -23,6 +23,8 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -44,6 +46,7 @@ services:
 
   auth-service:
     build: ./auth-service
+    restart: on-failure
     ports:
       - "3004:3004"
     environment:
@@ -60,10 +63,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./auth-service:/usr/src/app
-      - /usr/src/app/node_modules
-    command: npm run start:dev
 
   catalog-service:
     build: ./catalog-service
@@ -84,13 +83,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    volumes:
-      - ./catalog-service:/usr/src/app
-      - /usr/src/app/node_modules
-    command: sh -c "sleep 10 && npm run start:dev"
 
   orders-service:
     build: ./orders-service
+    restart: on-failure
     ports:
       - "3002:3002"
     environment:
@@ -105,10 +101,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./orders-service:/usr/src/app
-      - /usr/src/app/node_modules
-    command: npm run start:dev
 
   notifications-service:
     build: ./notifications-service
@@ -128,21 +120,9 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    volumes:
-      - ./notifications-service:/usr/src/app
-      - /usr/src/app/node_modules
-    command: sh -c "sleep 10 && npm run start:dev"
 
-  # ─── Frontend ──────────────────────────────────────────────
-
-  frontend:
-    build: ./frontend
-    ports:
-      - "5173:5173"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    command: npm run dev -- --host
+  # NOTE: Le frontend se lance en local avec "cd frontend && npm run dev"
 
 volumes:
   postgres_data:
+  rabbitmq_data:

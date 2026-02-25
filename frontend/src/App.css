@@ -1,85 +1,4 @@
-.app {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #111827;
-}
-
-/* ─── Header ─────────────────────────────────────────── */
-.app-header {
-  margin-bottom: 2rem;
-}
-.app-header h1 {
-  font-size: 2.2rem;
-  margin-bottom: 0.3rem;
-  background: linear-gradient(135deg, #6366f1, #ec4899);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.subtitle {
-  color: #64748b;
-  font-size: 0.95rem;
-}
-.header-auth {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-}
-.header-auth button {
-  padding: 0.4rem 0.9rem;
-  border-radius: 0.5rem;
-  border: 1px solid #6366f1;
-  background: #fff;
-  color: #6366f1;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-.header-auth button:hover {
-  background: #6366f1;
-  color: #fff;
-}
-.user-info {
-  font-size: 0.9rem;
-  color: #334155;
-}
-.role-badge {
-  font-size: 0.7rem;
-  background: #6366f1;
-  color: #fff;
-  padding: 0.15rem 0.4rem;
-  border-radius: 4px;
-  margin-left: 0.35rem;
-}
-.auth-panel {
-  margin-bottom: 1rem;
-}
-.btn-secondary {
-  margin-left: 0.5rem;
-  background: #f1f5f9 !important;
-  color: #475569 !important;
-  border: 1px solid #e2e8f0 !important;
-}
-.btn-secondary:hover {
-  background: #e2e8f0 !important;
-}
-
-/* ─── Layout ─────────────────────────────────────────── */
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-  gap: 2rem;
-  align-items: flex-start;
-}
-.left-col {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
-}
+/* Styles partagés (dashboard, panels, formulaires) */
 
 /* ─── Panel ──────────────────────────────────────────── */
 .panel {
@@ -119,28 +38,31 @@
 .form input:focus,
 .form textarea:focus {
   outline: none;
-  border-color: #6366f1;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
-.form button {
+.form button,
+.form .btn-submit {
   margin-top: 0.5rem;
   align-self: flex-start;
   padding: 0.6rem 1.4rem;
-  border-radius: 999px;
+  border-radius: 0.5rem;
   border: none;
-  background: linear-gradient(to right, #6366f1, #ec4899);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
   color: white;
   font-weight: 600;
   cursor: pointer;
   font-size: 0.95rem;
   transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.1s ease;
 }
-.form button:hover {
+.form button:hover,
+.form .btn-submit:hover {
   filter: brightness(1.05);
   box-shadow: 0 8px 16px -4px rgba(79, 70, 229, 0.35);
   transform: translateY(-1px);
 }
-.form button:active { transform: translateY(0); box-shadow: none; }
+.form button:active,
+.form .btn-submit:active { transform: translateY(0); box-shadow: none; }
 
 .error {
   margin-top: 0.75rem;
@@ -244,9 +166,9 @@
   cursor: pointer;
 }
 .filter-tabs button.active {
-  background: #6366f1;
+  background: var(--color-primary);
   color: white;
-  border-color: #6366f1;
+  border-color: var(--color-primary);
 }
 .form-hint {
   margin-top: 0.5rem;
@@ -258,7 +180,7 @@
 .notifications-panel h2 { display: flex; align-items: center; gap: 0.5rem; }
 .badge {
   font-size: 0.75rem;
-  background: #6366f1;
+  background: var(--color-primary);
   color: white;
   border-radius: 999px;
   padding: 0.15rem 0.55rem;
@@ -297,17 +219,3 @@
 .notif-status_changed { background: #e0e7ff; color: #3730a3; }
 .notif-msg { flex: 1; color: #334155; }
 .notif-date { flex-shrink: 0; color: #94a3b8; font-size: 0.75rem; }
-
-/* ─── Footer ─────────────────────────────────────────── */
-.app-footer {
-  margin-top: 2.5rem;
-  text-align: center;
-  font-size: 0.8rem;
-  color: #94a3b8;
-}
-.app-footer code {
-  background: #f1f5f9;
-  padding: 0.1rem 0.35rem;
-  border-radius: 4px;
-  font-size: 0.75rem;
-}

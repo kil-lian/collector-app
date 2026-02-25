@@ -109,3 +109,11 @@ En te basant sur ce contexte :
 - Toute donnée sensible doit rester dans `.env` (ou secrets K8s en prod) ; ne pas hardcoder de mots de passe.
 - Les prochaines étapes prioritaires sont : **Minikube (orchestrateur)**, **HTTPS/TLS**, **auth réelle ou documentée**, **observabilité**, **tests e2e/acceptation dans le pipeline**, et **documentation qualité + plan de remédiation** pour la soutenance.
 - Continue en français sauf pour le code et les identifiants techniques.
+
+
+#Commandes : 
+docker compose down
+docker compose build
+docker compose up -d
+
+autre terminal : npm run dev

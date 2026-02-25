@@ -21,10 +21,17 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, config));
 
   const port = process.env.PORT ?? 3004;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`Auth service running on port ${port}`);
 
   const authService = app.get(AuthService);
-  await authService.ensureDefaultAdmin();
+  try {
+    await authService.ensureDefaultAdmin();
+  } catch (err) {
+    console.error('[Auth] ensureDefaultAdmin failed (DB may not be ready):', err);
+  }
 }
-bootstrap();
+bootstrap().catch((err) => {
+  console.error('Bootstrap failed:', err);
+  process.exit(1);
+});
