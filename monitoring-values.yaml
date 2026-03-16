@@ -6,17 +6,20 @@
 #   helm repo update
 #   helm install monitoring grafana/loki-stack \
 #     --namespace monitoring --create-namespace \
-#     --values k8s/monitoring-values.yaml
+#     --values monitoring-values.yaml
+#
+# Mise à jour :
+#   helm upgrade monitoring grafana/loki-stack --namespace monitoring --values monitoring-values.yaml
 #
 # Accès Grafana :
-#   minikube service grafana -n monitoring
+#   minikube service monitoring-grafana -n monitoring
 #   login : admin / Grafana2024!
 
 # ─── Loki ─────────────────────────────────────────────────────────────────────
 loki:
   enabled: true
   persistence:
-    enabled: false        # Pas de PVC en dev (logs perdus au redémarrage)
+    enabled: false
   config:
     limits_config:
       retention_period: 24h
@@ -24,47 +27,46 @@ loki:
       ingestion_burst_size_mb: 16
 
 # ─── Promtail ─────────────────────────────────────────────────────────────────
-# DaemonSet : tourne sur chaque nœud et collecte les logs de tous les pods
+# DaemonSet qui lit les logs de tous les conteneurs depuis /var/log/pods/
+# et les envoie à Loki avec les labels Kubernetes (app, namespace, pod).
 promtail:
   enabled: true
   config:
     clients:
       - url: http://monitoring-loki:3100/loki/api/v1/push
     scrape_configs:
-      # Tous les pods du namespace collector
-      - job_name: collector-pods
+      - job_name: kubernetes-pods
         kubernetes_sd_configs:
           - role: pod
-            namespaces:
-              names:
-                - collector
         pipeline_stages:
-          - docker: {}
+          # Parse le JSON produit par Docker/containerd
+          - json:
+              expressions:
+                output: log
+                stream: stream
+                timestamp: time
+          # Remplace le contenu du log par la valeur extraite du champ "log"
+          - output:
+              source: output
         relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_label_app]
-            target_label: app
+          # Garder seulement les pods Running
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: "(Pending|Succeeded|Failed|Unknown)"
+          # Extraire les labels utiles
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
           - source_labels: [__meta_kubernetes_pod_container_name]
             target_label: container
-      # Tous les autres namespaces (ingress, kube-system, etc.)
-      - job_name: kubernetes-pods
-        kubernetes_sd_configs:
-          - role: pod
-        pipeline_stages:
-          - docker: {}
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_annotation_promtail_io_scrape]
-            action: drop
-            regex: "false"
           - source_labels: [__meta_kubernetes_pod_label_app]
             target_label: app
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: namespace
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
+          # Chemin vers le fichier de log du conteneur
+          - source_labels:
+              [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
+            target_label: __path__
+            replacement: /var/log/pods/*$1*/*$2*/*.log
 
 # ─── Grafana ──────────────────────────────────────────────────────────────────
 grafana:
@@ -76,7 +78,6 @@ grafana:
     type: NodePort
     nodePort: 32000
 
-  # Datasources préconfigurées (Loki + Prometheus)
   datasources:
     datasources.yaml:
       apiVersion: 1
@@ -93,7 +94,6 @@ grafana:
           jsonData:
             timeInterval: "15s"
 
-  # Dashboard Kubernetes pré-installé
   dashboardProviders:
     dashboardproviders.yaml:
       apiVersion: 1
@@ -109,40 +109,30 @@ grafana:
 
   dashboards:
     default:
-      # Dashboard K8s pods (ID Grafana officiel)
       kubernetes-pods:
         gnetId: 6336
         revision: 1
         datasource: Prometheus
-      # Dashboard logs Loki
       loki-logs:
         gnetId: 13639
         revision: 2
         datasource: Loki
 
 # ─── Prometheus ───────────────────────────────────────────────────────────────
+# Scrape uniquement les pods annotés avec prometheus.io/scrape: "true"
+# → évite de tenter de scraper RabbitMQ (port AMQP 5672) ou Postgres.
 prometheus:
   enabled: true
   server:
     persistentVolume:
-      enabled: false      # Pas de PVC en dev
+      enabled: false
     retention: "24h"
   alertmanager:
-    enabled: false        # Pas d'alertes en dev
+    enabled: false
   pushgateway:
     enabled: false
-  # Scraper automatiquement tous les pods annotés
-  serverFiles:
-    prometheus.yml:
-      scrape_configs:
-        - job_name: collector-services
-          kubernetes_sd_configs:
-            - role: pod
-              namespaces:
-                names:
-                  - collector
-          relabel_configs:
-            - source_labels: [__meta_kubernetes_pod_label_app]
-              target_label: app
-            - source_labels: [__meta_kubernetes_namespace]
-              target_label: namespace
+  # Pas de scrape_configs custom : on laisse la config par défaut de Prometheus
+  # qui scrape uniquement les pods avec l'annotation prometheus.io/scrape=true.
+  # Les services NestJS n'exposent pas /metrics → rien ne sera scrapé côté app,
+  # mais les métriques infra K8s (CPU, mémoire, restarts) restent disponibles
+  # via kube-state-metrics et node-exporter inclus dans le chart.
