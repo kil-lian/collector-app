@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import './DashboardPage.css';
 
 type Item = {
@@ -48,7 +48,7 @@ export function DashboardPage() {
       const res = await fetch(`${CATALOG_BASE}/items${q}`);
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       setItems(await res.json());
-    } catch (e: unknown) {
+    } catch {
       setApiUnavailable('Catalogue temporairement indisponible. Vérifiez que les services Docker sont démarrés.');
       setItems([]);
     } finally {

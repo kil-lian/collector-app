@@ -1,0 +1,148 @@
+# Helm values — grafana/loki-stack
+# Déploie : Loki (logs) + Promtail (collecteur) + Grafana (UI) + Prometheus (métriques)
+#
+# Installation :
+#   helm repo add grafana https://grafana.github.io/helm-charts
+#   helm repo update
+#   helm install monitoring grafana/loki-stack \
+#     --namespace monitoring --create-namespace \
+#     --values k8s/monitoring-values.yaml
+#
+# Accès Grafana :
+#   minikube service grafana -n monitoring
+#   login : admin / Grafana2024!
+
+# ─── Loki ─────────────────────────────────────────────────────────────────────
+loki:
+  enabled: true
+  persistence:
+    enabled: false        # Pas de PVC en dev (logs perdus au redémarrage)
+  config:
+    limits_config:
+      retention_period: 24h
+      ingestion_rate_mb: 8
+      ingestion_burst_size_mb: 16
+
+# ─── Promtail ─────────────────────────────────────────────────────────────────
+# DaemonSet : tourne sur chaque nœud et collecte les logs de tous les pods
+promtail:
+  enabled: true
+  config:
+    clients:
+      - url: http://monitoring-loki:3100/loki/api/v1/push
+    scrape_configs:
+      # Tous les pods du namespace collector
+      - job_name: collector-pods
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - collector
+        pipeline_stages:
+          - docker: {}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_container_name]
+            target_label: container
+      # Tous les autres namespaces (ingress, kube-system, etc.)
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        pipeline_stages:
+          - docker: {}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_promtail_io_scrape]
+            action: drop
+            regex: "false"
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+
+# ─── Grafana ──────────────────────────────────────────────────────────────────
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: "Grafana2024!"
+
+  service:
+    type: NodePort
+    nodePort: 32000
+
+  # Datasources préconfigurées (Loki + Prometheus)
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          type: loki
+          url: http://monitoring-loki:3100
+          isDefault: true
+          jsonData:
+            maxLines: 1000
+        - name: Prometheus
+          type: prometheus
+          url: http://monitoring-prometheus-server
+          jsonData:
+            timeInterval: "15s"
+
+  # Dashboard Kubernetes pré-installé
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: default
+          orgId: 1
+          folder: Collector
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+
+  dashboards:
+    default:
+      # Dashboard K8s pods (ID Grafana officiel)
+      kubernetes-pods:
+        gnetId: 6336
+        revision: 1
+        datasource: Prometheus
+      # Dashboard logs Loki
+      loki-logs:
+        gnetId: 13639
+        revision: 2
+        datasource: Loki
+
+# ─── Prometheus ───────────────────────────────────────────────────────────────
+prometheus:
+  enabled: true
+  server:
+    persistentVolume:
+      enabled: false      # Pas de PVC en dev
+    retention: "24h"
+  alertmanager:
+    enabled: false        # Pas d'alertes en dev
+  pushgateway:
+    enabled: false
+  # Scraper automatiquement tous les pods annotés
+  serverFiles:
+    prometheus.yml:
+      scrape_configs:
+        - job_name: collector-services
+          kubernetes_sd_configs:
+            - role: pod
+              namespaces:
+                names:
+                  - collector
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_label_app]
+              target_label: app
+            - source_labels: [__meta_kubernetes_namespace]
+              target_label: namespace
