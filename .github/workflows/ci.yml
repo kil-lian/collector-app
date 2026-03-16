@@ -5,6 +5,18 @@ on:
     branches: [ "main", "feature/*" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      load_scenario:
+        description: 'Scénario k6 à exécuter'
+        required: true
+        default: 'smoke'
+        type: choice
+        options:
+          - smoke
+          - load
+          - stress
+          - spike
 
 jobs:
   # ─── Auth Service ─────────────────────────────────────
@@ -274,6 +286,88 @@ jobs:
           NOTIFICATIONS_URL: http://localhost:3003
           ADMIN_DEFAULT_EMAIL: admin@collector.com
           ADMIN_DEFAULT_PASSWORD: Admin123!
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+  # ─── Tests de charge k6 (déclenchement manuel uniquement) ────────────────────
+  load-test:
+    name: Load Tests (k6)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    needs: [api-tests]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env for CI
+        run: |
+          cat << 'ENVFILE' > .env
+          POSTGRES_USER=collector_admin
+          POSTGRES_PASSWORD=CiTest2024
+          POSTGRES_DB=postgres
+          CATALOG_DB_NAME=catalog_db
+          ORDERS_DB_NAME=orders_db
+          NOTIFICATIONS_DB_NAME=notifications_db
+          AUTH_DB_NAME=auth_db
+          RABBITMQ_DEFAULT_USER=collector_broker
+          RABBITMQ_DEFAULT_PASS=CiTest2024
+          RABBITMQ_URL=amqp://collector_broker:CiTest2024@rabbitmq:5672
+          JWT_SECRET=CiJwtSecret2024
+          ADMIN_SECRET=CiAdminSecret2024
+          ADMIN_DEFAULT_EMAIL=admin@collector.com
+          ADMIN_DEFAULT_PASSWORD=Admin123!
+          CATALOG_SERVICE_URL=http://catalog-service:3001
+          AUTH_SERVICE_URL=http://auth-service:3004
+          ENVFILE
+
+      - name: Start stack
+        run: docker compose up -d --build
+        env:
+          DOCKER_BUILDKIT: 1
+
+      - name: Wait for services
+        run: |
+          for i in $(seq 1 40); do
+            code_auth=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3004/api/auth/login -H "Content-Type: application/json" -d '{"email":"x","password":"x"}' 2>/dev/null || echo "000")
+            code_catalog=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3001/api/catalog/items 2>/dev/null || echo "000")
+            if [ "$code_auth" = "400" ] || [ "$code_auth" = "401" ] || [ "$code_auth" = "200" ]; then
+              if [ "$code_catalog" = "200" ]; then echo "Services ready."; break; fi
+            fi
+            if [ "$i" -eq 40 ]; then echo "Timeout"; exit 1; fi
+            sleep 3
+          done
+
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring \
+            --keyring /usr/share/keyrings/k6-archive-keyring.gpg \
+            --keyserver hkp://keyserver.ubuntu.com:80 \
+            --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install -y k6
+
+      - name: Run k6 load test
+        run: |
+          mkdir -p load-tests/results
+          k6 run \
+            -e SCENARIO=${{ github.event.inputs.load_scenario || 'smoke' }} \
+            -e BASE_URL=http://localhost \
+            --out json=load-tests/results/k6-output.json \
+            load-tests/k6-collector.js
+        env:
+          K6_NO_COLOR: true
+
+      - name: Upload k6 results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results-${{ github.event.inputs.load_scenario || 'smoke' }}
+          path: load-tests/results/
+          retention-days: 30
 
       - name: Stop stack
         if: always()

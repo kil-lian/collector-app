@@ -11,6 +11,14 @@ data:
     CREATE DATABASE catalog_db;
     CREATE DATABASE orders_db;
     CREATE DATABASE notifications_db;
+    \connect auth_db
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    \connect catalog_db
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    \connect orders_db
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    \connect notifications_db
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 ---
 # ─── Volume persistant : données Postgres survivent aux redémarrages ──────────
 apiVersion: v1
