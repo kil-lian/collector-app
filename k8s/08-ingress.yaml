@@ -1,0 +1,57 @@
+# Prérequis : minikube addons enable ingress
+#
+# Routes :
+#   collector.local/api/auth/*         → auth-service:3004
+#   collector.local/api/catalog/*      → catalog-service:3001
+#   collector.local/api/orders/*       → orders-service:3002
+#   collector.local/api/notifications/* → notifications-service:3003
+#
+# Ajout dans le fichier hosts (Windows) :
+#   $(minikube ip)   collector.local
+#   Exemple : 192.168.49.2   collector.local
+#
+# Obtenir l'IP : minikube ip
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: collector-ingress
+  namespace: collector
+  annotations:
+    # Pas de réécriture : les services reçoivent le chemin complet (/api/auth/login, etc.)
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: collector.local
+      http:
+        paths:
+          - path: /api/auth
+            pathType: Prefix
+            backend:
+              service:
+                name: auth-service
+                port:
+                  number: 3004
+          - path: /api/catalog
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog-service
+                port:
+                  number: 3001
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: orders-service
+                port:
+                  number: 3002
+          - path: /api/notifications
+            pathType: Prefix
+            backend:
+              service:
+                name: notifications-service
+                port:
+                  number: 3003
