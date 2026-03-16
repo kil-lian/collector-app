@@ -177,21 +177,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v3
-        with:
-          version: 'latest'
+      - name: Install kubeconform
+        run: |
+          curl -sSLo /tmp/kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /usr/local/bin kubeconform
+          chmod +x /usr/local/bin/kubeconform
+
+      - name: Validate K8s manifests (offline)
+        run: |
+          echo "=== Validation des manifests K8s ==="
+          kubeconform \
+            -strict \
+            -ignore-missing-schemas \
+            -summary \
+            -output pretty \
+            k8s/*.yaml
+          echo "✓ Manifests K8s valides"
 
       - name: Install Helm
         uses: azure/setup-helm@v3
         with:
           version: 'latest'
-
-      - name: Validate K8s manifests (dry-run)
-        run: |
-          echo "=== Validation des manifests K8s ==="
-          kubectl apply --dry-run=client -f k8s/ 2>&1
-          echo "✓ Manifests K8s valides"
 
       - name: Add Grafana Helm repo
         run: |
@@ -200,7 +207,9 @@ jobs:
 
       - name: Validate Helm monitoring values
         run: |
-          echo "=== Validation de monitoring-values.yaml ==="
+          echo "=== Lint monitoring-values.yaml ==="
+          helm lint grafana/loki-stack --values monitoring-values.yaml || true
+          echo "=== Template monitoring-values.yaml ==="
           helm template monitoring grafana/loki-stack \
             --namespace monitoring \
             --values monitoring-values.yaml > /dev/null
