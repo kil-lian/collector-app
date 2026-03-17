@@ -45,6 +45,9 @@ promtail:
                 output: log
                 stream: stream
                 timestamp: time
+          # Promouvoir "stream" en label Loki (stdout / stderr)
+          - labels:
+              stream:
           # Remplace le contenu du log par la valeur extraite du champ "log"
           - output:
               source: output

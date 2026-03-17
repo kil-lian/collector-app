@@ -15,7 +15,7 @@
       "id": 1,
       "type": "stat",
       "title": "Pods Running",
-      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "fieldConfig": {
@@ -31,7 +31,7 @@
       "id": 2,
       "type": "stat",
       "title": "Restarts (total)",
-      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "fieldConfig": {
@@ -47,17 +47,18 @@
       "id": 3,
       "type": "stat",
       "title": "Erreurs applicatives (5 min)",
-      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 0 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["sum"] } },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "fieldConfig": {
         "defaults": {
           "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 10 }] },
-          "unit": "short"
+          "unit": "short",
+          "noValue": "0"
         }
       },
       "targets": [{
-        "expr": "sum(count_over_time({namespace=\"collector\"} |~ \"ERROR|FATAL\" != \"Retrying\" != \"reconnect\" != \"duplicate key\" != \"ECONNREFUSED\" != \"ENOTFOUND\" [5m]))",
+        "expr": "sum(count_over_time({namespace=\"collector\"} |~ `ExceptionsHandler|TypeOrmModule|UnhandledPromiseRejection|ERROR` [5m]))",
         "legendFormat": "Erreurs",
         "refId": "A"
       }]
@@ -66,19 +67,25 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Mémoire totale (Mo)",
-      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "title": "Mémoire par service",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 4 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "orientation": "auto",
+        "textMode": "value_and_name"
+      },
       "fieldConfig": {
         "defaults": {
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1500 }, { "color": "red", "value": 3000 }] },
-          "unit": "decmbytes"
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1073741824 }, { "color": "red", "value": 2147483648 }] },
+          "unit": "bytes"
         }
       },
       "targets": [{
-        "expr": "sum(container_memory_rss{pod=~\".+\", container!=\"\", container!=\"POD\"}) / 1024 / 1024",
-        "legendFormat": "Mo total",
+        "expr": "sum by (pod) (container_memory_rss{namespace=\"collector\"})",
+        "legendFormat": "{{pod}}",
         "refId": "A"
       }]
     },
@@ -86,13 +93,13 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Mémoire par pod (Mo)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "title": "Mémoire par service",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
-      "fieldConfig": { "defaults": { "unit": "decmbytes", "custom": { "lineWidth": 2, "fillOpacity": 10 } } },
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "lineWidth": 2, "fillOpacity": 10 } } },
       "targets": [{
-        "expr": "topk(10, container_memory_rss{pod=~\".+\", container!=\"\", container!=\"POD\"}) / 1024 / 1024",
+        "expr": "sum by (pod) (container_memory_rss{namespace=\"collector\"})",
         "legendFormat": "{{pod}}",
         "refId": "A"
       }]
@@ -101,13 +108,13 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "CPU par pod",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "title": "CPU par service",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
       "fieldConfig": { "defaults": { "unit": "percentunit", "custom": { "lineWidth": 2, "fillOpacity": 10 } } },
       "targets": [{
-        "expr": "sum by (pod) (rate(container_cpu_system_seconds_total{pod=~\"(auth|catalog|orders|notifications|postgres|rabbitmq).*\"}[5m]) + rate(container_cpu_user_seconds_total{pod=~\"(auth|catalog|orders|notifications|postgres|rabbitmq).*\"}[5m]))",
+        "expr": "sum by (pod) (rate(container_cpu_system_seconds_total{namespace=\"collector\"}[5m]) + rate(container_cpu_user_seconds_total{namespace=\"collector\"}[5m]))",
         "legendFormat": "{{pod}}",
         "refId": "A"
       }]
@@ -117,12 +124,12 @@
       "id": 7,
       "type": "timeseries",
       "title": "Erreurs par service (5 min)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
-      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2, "fillOpacity": 15 } } },
+      "fieldConfig": { "defaults": { "unit": "short", "noValue": "0", "custom": { "lineWidth": 2, "fillOpacity": 15 } } },
       "targets": [{
-        "expr": "sum by (app) (count_over_time({namespace=\"collector\"} |~ \"ERROR|FATAL\" != \"Retrying\" != \"reconnect\" != \"duplicate key\" != \"ECONNREFUSED\" [5m]))",
+        "expr": "sum by (app) (count_over_time({namespace=\"collector\"} |~ `ExceptionsHandler|TypeOrmModule|UnhandledPromiseRejection|ERROR` [5m]))",
         "legendFormat": "{{app}}",
         "refId": "A"
       }]
@@ -132,7 +139,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Restarts par pod",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
       "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2, "fillOpacity": 10 } } },
@@ -147,7 +154,7 @@
       "id": 9,
       "type": "logs",
       "title": "Logs — tous les services",
-      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 20 },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 26 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": {
         "dedupStrategy": "none",
@@ -169,7 +176,7 @@
       "id": 10,
       "type": "logs",
       "title": "Logs — erreurs uniquement",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 32 },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 38 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": {
         "dedupStrategy": "none",
@@ -181,7 +188,7 @@
         "wrapLogMessage": true
       },
       "targets": [{
-        "expr": "{namespace=\"collector\"} |~ \"ERROR|FATAL\" != \"Retrying\" != \"reconnect\" != \"ECONNREFUSED\"",
+        "expr": "{namespace=\"collector\"} |~ `ExceptionsHandler|TypeOrmModule|UnhandledPromiseRejection|ERROR`",
         "refId": "A",
         "maxLines": 100
       }]
