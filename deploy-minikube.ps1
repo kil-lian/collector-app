@@ -415,9 +415,17 @@ if (-not $SkipBuild) {
 # ==============================================================================
 Write-Step "Deploiement des manifests Kubernetes"
 
+# Secrets K8s locaux (gitignored — ne jamais commiter)
+# Créer k8s/01-secrets.local.yaml avec les vraies valeurs (voir .env.example pour les variables)
+if (-not (Test-Path "k8s\01-secrets.local.yaml")) {
+    Write-Fail "k8s\01-secrets.local.yaml introuvable. Créez ce fichier avec vos credentials (voir .env.example)."
+}
+Write-OK "Secrets locaux trouvés : k8s\01-secrets.local.yaml"
+$secretsFile = "k8s\01-secrets.local.yaml"
+
 $k8sManifests = @(
     "k8s\00-namespace.yaml",
-    "k8s\01-secrets.yaml",
+    $secretsFile,
     "k8s\02-postgres.yaml",
     "k8s\03-rabbitmq.yaml",
     "k8s\04-auth-service.yaml",
