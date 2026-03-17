@@ -1,0 +1,29 @@
+#!/bin/sh
+
+echo "╔══════════════════════════════════════════════════════════════╗"
+echo "║  Pre-push hook : vérification du coverage (seuil 80%)      ║"
+echo "╚══════════════════════════════════════════════════════════════╝"
+
+run_tests() {
+  service=$1
+  echo ""
+  echo "▶ $service : npm run test:cov"
+  cd "$service" && npm run test:cov
+  status=$?
+  cd ..
+  if [ $status -ne 0 ]; then
+    echo "✗ $service : coverage insuffisant ou tests en échec"
+    exit 1
+  fi
+  echo "✓ $service : OK"
+}
+
+run_tests "auth-service"
+run_tests "catalog-service"
+run_tests "orders-service"
+run_tests "notifications-service"
+
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo "  ✓ Tous les services passent le seuil de coverage (80%)"
+echo "══════════════════════════════════════════════════════════════"

@@ -52,8 +52,12 @@
 
 ### Tests
 
-- **catalog-service** : tests unitaires (Jest) sur `CatalogService` (create, findAll, findOne, updatePrice, émission RMQ) — `MetricsService` mocké dans le spec.
-- **orders-service** : tests unitaires sur `OrdersService` (create avec appel fetch vers catalog, commission 5 %, escrowPayment, findByUser).
+- **auth-service** : tests unitaires (Jest) sur `AuthService` (register, login, validateUserById, ensureDefaultAdmin, seedAdmin), `AuthController`, `JwtStrategy`, `RolesGuard`, `JsonLogger`, `HttpLoggerInterceptor` — 6 fichiers spec, coverage **97%+**.
+- **catalog-service** : tests unitaires (Jest) sur `CatalogService` (create, findAll, findOne, updatePrice, émission RMQ), `CatalogController`, `MetricsService`, `MetricsController`, `JsonLogger`, `HttpLoggerInterceptor` — 6 fichiers spec, coverage **90%+**.
+- **orders-service** : tests unitaires sur `OrdersService` (create avec appel fetch vers catalog, commission 5 %, escrowPayment, findByUser), `OrdersController`, `JsonLogger`, `HttpLoggerInterceptor` — 4 fichiers spec, coverage **86%+**.
+- **notifications-service** : tests unitaires sur `NotificationsService` (onItemCreated, onPriceChanged, onStatusChanged, findAll), `NotificationsController` (REST + RabbitMQ handlers), `JsonLogger`, `HttpLoggerInterceptor` — 4 fichiers spec, coverage **100%**.
+- **Coverage enforcement** : seuil minimum **80%** (statements, branches, functions, lines) configuré via `coverageThreshold` Jest dans chaque service. Vérifié par `npm run test:cov`.
+- **Hook pre-push** (husky) : bloque le `git push` si le coverage d'un service est inférieur à 80%.
 - **Tests d'acceptation** (`api-tests/run.mjs`) : 11 scénarios couvrant auth, catalogue, **commande avec vérification de la commission 5 %**, escrow, changement de prix → événement RabbitMQ → notification, et endpoint `/metrics` Prometheus. Exécutés dans le CI sur la stack Docker Compose complète.
 - **Tests de charge** : k6 (`load-tests/k6-collector.js`) — déclenchement manuel dans le CI via `workflow_dispatch`.
 

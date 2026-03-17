@@ -20,7 +20,7 @@ import { SharedArray } from 'k6/data';
 
 // ─── Configuration ─────────────────────────────────────────────────────────
 
-const BASE_URL  = __ENV.BASE_URL  || 'http://collector.local';
+const BASE_URL  = __ENV.BASE_URL  || 'https://collector.local';
 const SCENARIO  = __ENV.SCENARIO  || 'load';
 const POOL_SIZE = parseInt(__ENV.POOL_SIZE || '20');  // nb d'utilisateurs pré-créés
 
@@ -65,6 +65,8 @@ export const options = {
   scenarios: {
     collector: SCENARIOS[SCENARIO] || SCENARIOS.load,
   },
+  // Certificat auto-signé (Minikube) — désactive la vérification TLS
+  insecureSkipTLSVerify: true,
   thresholds: {
     http_req_duration:  ['p(95)<3000'],
     http_req_failed:    ['rate<0.05'],

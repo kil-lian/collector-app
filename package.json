@@ -1,0 +1,13 @@
+{
+  "name": "collector-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Collector.shop - Marketplace d'objets de collection",
+  "scripts": {
+    "test:cov": "npm run test:cov --prefix auth-service && npm run test:cov --prefix catalog-service && npm run test:cov --prefix orders-service && npm run test:cov --prefix notifications-service",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

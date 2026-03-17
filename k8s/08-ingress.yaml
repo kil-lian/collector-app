@@ -4,6 +4,7 @@
 #   3. kubectl apply -f k8s/09-cert-manager-issuer.yaml
 #
 # Routes HTTPS :
+#   https://collector.local/                    → frontend:80 (SPA React)
 #   https://collector.local/api/auth/*          → auth-service:3004
 #   https://collector.local/api/catalog/*       → catalog-service:3001
 #   https://collector.local/api/orders/*        → orders-service:3002
@@ -67,3 +68,11 @@ spec:
                 name: notifications-service
                 port:
                   number: 3003
+          # Frontend React SPA — doit être en dernier (catch-all)
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

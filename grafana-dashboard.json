@@ -124,7 +124,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Erreurs par service (5 min)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 26 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
       "fieldConfig": { "defaults": { "unit": "short", "noValue": "0", "custom": { "lineWidth": 2, "fillOpacity": 15 } } },
@@ -139,7 +139,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Restarts par pod",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 26 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
       "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2, "fillOpacity": 10 } } },
@@ -154,7 +154,7 @@
       "id": 9,
       "type": "logs",
       "title": "Logs — tous les services",
-      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 26 },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 34 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": {
         "dedupStrategy": "none",
@@ -176,7 +176,7 @@
       "id": 10,
       "type": "logs",
       "title": "Logs — erreurs uniquement",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 38 },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 46 },
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "options": {
         "dedupStrategy": "none",
@@ -210,5 +210,5 @@
   "timezone": "browser",
   "title": "Collector.shop — Overview",
   "uid": "collector-overview",
-  "version": 3
+  "version": 5
 }

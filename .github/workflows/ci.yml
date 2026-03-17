@@ -32,6 +32,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - name: Tests avec coverage (seuil 80%)
+        run: npm run test:cov
       - run: npm run build
 
   # ─── Catalog Service ──────────────────────────────────
@@ -47,7 +49,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm test
+      - name: Tests avec coverage (seuil 80%)
+        run: npm run test:cov
       - run: npm run build
 
   # ─── Orders Service ───────────────────────────────────
@@ -63,7 +66,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm test
+      - name: Tests avec coverage (seuil 80%)
+        run: npm run test:cov
       - run: npm run build
 
   # ─── Notifications Service ────────────────────────────
@@ -79,7 +83,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm test
+      - name: Tests avec coverage (seuil 80%)
+        run: npm run test:cov
       - run: npm run build
 
   # ─── Frontend ─────────────────────────────────────────

@@ -1,8 +1,17 @@
-FROM node:22-slim
+# ── Étape 1 : Build React ─────────────────────────────────────────────────────
+FROM node:22-slim AS builder
 
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci --ignore-scripts
 COPY . .
-EXPOSE 5173
-CMD ["npm", "run", "dev", "--", "--host"]
+RUN npm run build
+
+# ── Étape 2 : Serveur nginx (production) ─────────────────────────────────────
+FROM nginx:alpine
+
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

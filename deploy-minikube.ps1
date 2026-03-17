@@ -230,10 +230,10 @@ Write-OK "IP : $MINIKUBE_IP"
 
 # Le container peut etre Running sans que l'API server K8s soit pret (delai ~20-60s apres demarrage).
 # On utilise "kubectl api-resources" qui teste le schema OpenAPI (plus fiable que cluster-info).
-Write-Doing "Attente API server Kubernetes (max 180s)..."
+Write-Doing "Attente API server Kubernetes ..."
 Write-Host "  " -NoNewline
 $apiReady = $false
-$apiDeadline = (Get-Date).AddSeconds(180)
+$apiDeadline = (Get-Date).AddSeconds(60)
 while ((Get-Date) -lt $apiDeadline) {
     $apiJob = Start-Job -ScriptBlock { kubectl api-resources --verbs=list 2>&1 }
     if (Wait-Job $apiJob -Timeout 15) {
@@ -352,7 +352,9 @@ if (-not $SkipBuild) {
     Write-Step "Build des images Docker -> daemon Minikube"
     Write-Doing "Configuration docker-env vers le daemon Minikube..."
     & minikube docker-env --shell powershell | Invoke-Expression
-    Write-OK "docker-env pointe vers Minikube"
+    # Desactiver BuildKit : il detourne les builds vers Docker Desktop au lieu de Minikube
+    $Env:DOCKER_BUILDKIT = "0"
+    Write-OK "docker-env pointe vers Minikube (BuildKit desactive)"
     if (-not $NoCacheBuild) {
         Write-Warn "Build Docker avec cache actif (normalement plus rapide). Utiliser -NoCacheBuild pour forcer un rebuild complet."
     }
@@ -361,13 +363,14 @@ if (-not $SkipBuild) {
         @{ Name = "auth-service";          Path = ".\auth-service" },
         @{ Name = "catalog-service";       Path = ".\catalog-service" },
         @{ Name = "orders-service";        Path = ".\orders-service" },
-        @{ Name = "notifications-service"; Path = ".\notifications-service" }
+        @{ Name = "notifications-service"; Path = ".\notifications-service" },
+        @{ Name = "frontend";              Path = ".\frontend" }
     )
     $idx = 0
     foreach ($svc in $buildServices) {
         $idx++
-        Write-Doing "[$idx/$($buildServices.Count)] Build collector/$($svc.Name):latest -- peut prendre 1-3 min..."
-        $buildArgs = @("build", "--progress=plain", "-t", "collector/$($svc.Name):latest")
+        Write-Doing "[$idx/$($buildServices.Count)] Build collector/$($svc.Name):latest ..."
+        $buildArgs = @("build", "-t", "collector/$($svc.Name):latest")
         if ($NoCacheBuild) {
             $buildArgs += "--no-cache"
             $buildArgs += "--pull"
@@ -380,12 +383,13 @@ if (-not $SkipBuild) {
 
     # Reset du docker-env sans passer par minikube docker-env -u
     # (ce dernier peut afficher des erreurs Remove-Item pour SSH_* suivant l'environnement)
-    Remove-Item Env:\DOCKER_TLS_VERIFY  -ErrorAction SilentlyContinue
-    Remove-Item Env:\DOCKER_HOST        -ErrorAction SilentlyContinue
-    Remove-Item Env:\DOCKER_CERT_PATH   -ErrorAction SilentlyContinue
+    Remove-Item Env:\DOCKER_TLS_VERIFY       -ErrorAction SilentlyContinue
+    Remove-Item Env:\DOCKER_HOST             -ErrorAction SilentlyContinue
+    Remove-Item Env:\DOCKER_CERT_PATH        -ErrorAction SilentlyContinue
     Remove-Item Env:\MINIKUBE_ACTIVE_DOCKERD -ErrorAction SilentlyContinue
-    Remove-Item Env:\SSH_AUTH_SOCK      -ErrorAction SilentlyContinue
-    Remove-Item Env:\SSH_AGENT_PID      -ErrorAction SilentlyContinue
+    Remove-Item Env:\DOCKER_BUILDKIT         -ErrorAction SilentlyContinue
+    Remove-Item Env:\SSH_AUTH_SOCK           -ErrorAction SilentlyContinue
+    Remove-Item Env:\SSH_AGENT_PID           -ErrorAction SilentlyContinue
     Write-OK "docker-env restaure (daemon local)"
 
     # Apres des builds lourds (surtout NoCacheBuild), la VM Minikube est stressee.
@@ -419,7 +423,8 @@ $k8sManifests = @(
     "k8s\04-auth-service.yaml",
     "k8s\05-catalog-service.yaml",
     "k8s\06-orders-service.yaml",
-    "k8s\07-notifications-service.yaml"
+    "k8s\07-notifications-service.yaml",
+    "k8s\10-frontend.yaml"
 )
 $kidx = 0
 foreach ($m in $k8sManifests) {
@@ -462,16 +467,11 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
-# Activer l'addon ingress si necessaire (peut etre desactive apres minikube delete)
-$ingressAddonStatus = minikube addons list --output json 2>$null | ConvertFrom-Json | Where-Object { $_.Name -eq "ingress" } | Select-Object -ExpandProperty Status -ErrorAction SilentlyContinue
-if ($ingressAddonStatus -ne "enabled") {
-    Write-Doing "Activation addon ingress (desactive, ex: apres minikube delete)..."
-    minikube addons enable ingress 2>&1 | Out-Null
-    Write-OK "Addon ingress active"
-}
-if (-not (minikube addons list --output json 2>$null | ConvertFrom-Json | Where-Object { $_.Name -eq "metrics-server" } | Select-Object -ExpandProperty Status -ErrorAction SilentlyContinue) -eq "enabled") {
-    minikube addons enable metrics-server 2>$null | Out-Null
-}
+# Activer les addons requis (idempotent : sans effet si deja actifs)
+Write-Doing "Activation addons ingress + metrics-server..."
+minikube addons enable ingress        2>&1 | Out-Null
+minikube addons enable metrics-server 2>&1 | Out-Null
+Write-OK "Addons ingress + metrics-server actifs"
 
 # Attendre que le controller ingress-nginx soit pret
 Write-Doing "Attente ingress-nginx controller (max 120s)..."
@@ -578,39 +578,53 @@ if (-not $SkipTunnel) {
     Write-Banner "Ouverture des terminaux"
 
     # Terminal 1 -- minikube tunnel (admin requis pour binder les ports)
-    Write-Host "  [1] Terminal admin -> minikube tunnel ..." -ForegroundColor Yellow
+    # Importe aussi la CA locale dans le store Windows -> https://collector.local devient "trusted"
+    Write-Host "  [1] Terminal admin -> minikube tunnel + import CA ..." -ForegroundColor Yellow
     try {
         $tunnelCmd = @"
 `$host.UI.RawUI.WindowTitle = 'minikube tunnel'
 Write-Host '========================================' -ForegroundColor Yellow
 Write-Host '  minikube tunnel -- garder ouvert !'   -ForegroundColor Yellow
 Write-Host '========================================' -ForegroundColor Yellow
+
+# Import de la CA Collector dans le store Windows (une seule fois suffit)
+try {
+    `$caB64  = kubectl get secret collector-ca-secret -n cert-manager -o jsonpath='{.data.tls\.crt}' 2>`$null
+    if (`$caB64) {
+        `$caFile = Join-Path `$env:TEMP 'collector-ca.crt'
+        [IO.File]::WriteAllBytes(`$caFile, [Convert]::FromBase64String(`$caB64))
+        `$existing = Get-ChildItem Cert:\CurrentUser\Root | Where-Object { `$_.Subject -like '*Collector Local CA*' }
+        if (-not `$existing) {
+            Import-Certificate -FilePath `$caFile -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+            Write-Host '  [CA] Collector Local CA importee -> https://collector.local est TRUSTED' -ForegroundColor Green
+        } else {
+            Write-Host '  [CA] Collector Local CA deja presente dans le store Windows' -ForegroundColor DarkGreen
+        }
+        Remove-Item `$caFile -ErrorAction SilentlyContinue
+    }
+} catch {
+    Write-Host "  [CA] Import CA echoue : `$(`$_.Exception.Message)" -ForegroundColor Yellow
+}
+
 minikube tunnel
 "@
         Open-NewTerminal -Title "minikube tunnel" -Cmd $tunnelCmd -Admin
-        Write-OK "Terminal minikube tunnel ouvert (admin)"
+        Write-OK "Terminal minikube tunnel ouvert (admin) + import CA"
     } catch {
         Write-Warn "Impossible d'ouvrir le terminal admin : $($_.Exception.Message)"
         Write-Warn "Lancez manuellement (en admin) : minikube tunnel"
     }
 
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 3
 
-    # Terminal 2 -- npm run dev (frontend)
-    Write-Host "  [2] Terminal -> npm run dev (frontend)..." -ForegroundColor Cyan
+    # Ouverture du navigateur sur https://collector.local/ (frontend servi par K8s nginx)
+    Write-Host "  [2] Ouverture navigateur -> https://collector.local/ ..." -ForegroundColor Cyan
     try {
-        $frontendDir = Join-Path $ProjectRoot "frontend"
-        $frontendCmd = @"
-`$host.UI.RawUI.WindowTitle = 'Frontend -- Collector'
-Set-Location '$frontendDir'
-Write-Host 'Frontend -> http://localhost:5173' -ForegroundColor Cyan
-npm run dev
-"@
-        Open-NewTerminal -Title "Frontend Collector" -Cmd $frontendCmd
-        Write-OK "Terminal frontend ouvert (http://localhost:5173)"
+        Start-Process "https://collector.local/"
+        Write-OK "Navigateur ouvert sur https://collector.local/"
     } catch {
-        Write-Warn "Impossible d'ouvrir le terminal frontend : $($_.Exception.Message)"
-        Write-Warn "Lancez manuellement : cd frontend && npm run dev"
+        Write-Warn "Impossible d'ouvrir le navigateur : $($_.Exception.Message)"
+        Write-Warn "Ouvrir manuellement : https://collector.local/"
     }
 
     Start-Sleep -Seconds 2
@@ -635,7 +649,7 @@ minikube service monitoring-grafana -n monitoring
 
     # Test HTTPS apres stabilisation du tunnel (plusieurs tentatives)
     Write-Host ""
-    Write-Host "  Test HTTPS (max 60s)..." -NoNewline
+    Write-Host "  Test HTTPS ..." -NoNewline
     $httpsOk = $false
     $httpsDeadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $httpsDeadline) {
@@ -662,7 +676,7 @@ minikube service monitoring-grafana -n monitoring
 } else {
     Write-Warn "SkipTunnel -- terminaux non ouverts. Lancer manuellement :"
     Write-Host "    (admin) minikube tunnel"
-    Write-Host "    cd frontend; npm run dev"
+    Write-Host "    Puis ouvrir : https://collector.local/"
 }
 
 # ==============================================================================
