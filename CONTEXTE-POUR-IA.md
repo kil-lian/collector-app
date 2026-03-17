@@ -34,7 +34,15 @@
 - **Secrets Docker** : tout est dans `.env` (user/mot de passe Postgres, RabbitMQ, JWT). Fichier ignoré par Git ; `.env.example` documente les variables.
 - **Secrets K8s** : `k8s/01-secrets.yaml` (stringData) — à remplacer par Sealed Secrets ou KMS en production.
 - **Auth** : auth-service (NestJS, port 3004) : POST /api/auth/register, POST /api/auth/login (JWT), GET /api/auth/me, POST /api/auth/seed-admin. Catalog et orders utilisent JwtAuthGuard + même JWT_SECRET ; modération (PATCH status) réservée aux rôles ADMIN.
-- **CORS** : activé côté API. Pas de HTTPS dans le Compose ni dans Minikube local.
+- **CORS** : activé côté API.
+- **HTTPS Docker Compose** : Caddy reverse proxy (`caddy:2-alpine`) sur ports 443/80 avec `tls internal` (certificat auto-signé CA Caddy). Accès : `https://localhost/api/*`. Configuration dans `Caddyfile` à la racine.
+- **HTTPS K8s (Minikube)** : cert-manager v1.15.3 + ClusterIssuer `collector-ca-issuer` (CA locale auto-signée) + Certificate `collector-tls` → Secret `collector-tls` référencé par l'Ingress NGINX. Tout est dans `k8s/09-cert-manager-issuer.yaml`. L'Ingress (`k8s/08-ingress.yaml`) force HTTPS avec HSTS.
+
+### Observabilité
+
+- **Logs JSON structurés** : les 4 microservices NestJS utilisent un `JsonLogger` custom (implémente `LoggerService`) qui écrit chaque log sous forme d'un objet JSON sur une ligne stdout → compatible Loki/Promtail. Format : `{ timestamp, level, service, context, message }`.
+- **Métriques Prometheus** : `catalog-service` expose `/metrics` (endpoint Prometheus text format, sans dépendance externe). Métriques : `catalog_items_created_total`, `catalog_price_changes_total`, `catalog_status_changes_total`, `catalog_items_fetched_total`, `process_uptime_seconds`. Le pod K8s a les annotations `prometheus.io/scrape: "true"`, `prometheus.io/port: "3001"`.
+- **Stack monitoring K8s** : Loki + Promtail + Grafana + Prometheus déployés via Helm (`monitoring-values.yaml`). Grafana sur NodePort 32000, login `admin`/`Grafana2024!`.
 
 ### CI/CD (GitHub Actions)
 
@@ -44,33 +52,27 @@
 
 ### Tests
 
-- **catalog-service** : tests unitaires (Jest) sur `CatalogService` (create, findAll, findOne, updatePrice, émission RMQ).
+- **catalog-service** : tests unitaires (Jest) sur `CatalogService` (create, findAll, findOne, updatePrice, émission RMQ) — `MetricsService` mocké dans le spec.
 - **orders-service** : tests unitaires sur `OrdersService` (create avec appel fetch vers catalog, commission 5 %, escrowPayment, findByUser).
-- Pas de tests e2e ni de tests de charge dans le pipeline pour l'instant.
+- **Tests d'acceptation** (`api-tests/run.mjs`) : 11 scénarios couvrant auth, catalogue, **commande avec vérification de la commission 5 %**, escrow, changement de prix → événement RabbitMQ → notification, et endpoint `/metrics` Prometheus. Exécutés dans le CI sur la stack Docker Compose complète.
+- **Tests de charge** : k6 (`load-tests/k6-collector.js`) — déclenchement manuel dans le CI via `workflow_dispatch`.
 
 ---
 
-## 3. Ce qu'il reste à faire (priorités pour la suite)
+## 3. Ce qu'il reste à faire (priorités pour la soutenance)
 
-1. **HTTPS / TLS** *(priorité haute)*  
-   En local il n'y a pas de TLS. Pour la démo ou la preprod : configurer TLS sur l'Ingress Minikube (cert-manager + certificat auto-signé) ou documenter le flux pour un cloud (AKS + Let's Encrypt).
+1. **Plan de remédiation sécurité** *(pour la soutenance)*  
+   Rédiger le document d'analyse sécurité (résultats Trivy, OWASP Top 10, config Secrets K8s) et le plan d'actions priorisé (court/moyen/long terme).
 
-2. **Observabilité** *(priorité haute)*  
-   Le sujet demande « au moins une composante ». À ajouter : logs structurés JSON (Winston/Pino dans NestJS) et/ou export de métriques Prometheus (`@willsoto/nestjs-prometheus`) + éventuellement Grafana ou équivalent dans le Compose/K8s.
-
-3. **Tests** *(priorité haute)*  
-   - Ajouter une suite e2e ou tests d'acceptation (Newman/Postman, ou Jest e2e avec une DB de test).
-   - Optionnel mais valorisé : tests de charge (Siege ou k6) pour la soutenance.
-
-4. **Plan de remédiation sécurité** *(pour la soutenance)*  
-   Rédiger le document d'analyse sécurité (résultats Trivy, OWASP Top 10, config) et le plan d'actions (court/moyen/long terme).
-
-5. **Documentation processus qualité** *(pour la soutenance)*  
+2. **Documentation processus qualité** *(pour la soutenance)*  
    4 indicateurs/métriques qualité (ISO 25010), schéma DevSecOps, schéma pipeline CI/CD, cartographie compétences + action de formation.
 
-6. **Fonctionnalités métier optionnelles (backlog sujet)**  
-   - Suivi d'annonces par l'acheteur + notification de changement de prix (event `item.price_changed` existe).
-   - Point d'extension « détection fraude » : 4ᵉ microservice ou consumer dans un service existant.
+3. **Fonctionnalités métier optionnelles (backlog sujet)**  
+   - Suivi d'annonces par l'acheteur + notification de changement de prix (event `item.price_changed` existe déjà).
+   - Point d'extension « détection fraude » : consumer RabbitMQ dans un service existant.
+
+4. **Amélioration HTTPS local (optionnel)**  
+   Importer la CA Caddy dans le navigateur (`caddy trust`) pour éviter l'avertissement cert lors de la démo.
 
 ---
 
@@ -81,26 +83,37 @@ collector-app/
 ├── .env                        # Secrets Docker (ne pas commiter) – voir .env.example
 ├── .env.example
 ├── .github/workflows/ci.yml   # Pipeline GitHub Actions
-├── docker-compose.yml          # Stack locale : Postgres, RabbitMQ, Adminer, 4 microservices
+├── Caddyfile                   # Reverse proxy HTTPS local (tls internal, port 443)
+├── docker-compose.yml          # Stack locale : Postgres, RabbitMQ, Adminer, 4 microservices + Caddy HTTPS
+├── monitoring-values.yaml      # Helm : Loki + Promtail + Grafana + Prometheus
+├── grafana-dashboard.json      # Dashboard Grafana (import manuel)
 ├── docker/
-│   └── init-databases.sql      # Création des 4 bases (auth_db, catalog_db, orders_db, notifications_db)
-├── k8s/                        # Manifests Kubernetes pour Minikube
-│   ├── 00-namespace.yaml       # Namespace "collector"
-│   ├── 01-secrets.yaml         # Secrets Postgres, RabbitMQ, JWT (stringData)
-│   ├── 02-postgres.yaml        # ConfigMap init SQL + PVC 2Gi + Deployment + Service
-│   ├── 03-rabbitmq.yaml        # PVC 1Gi + Deployment + Service (NodePort 31672 pour management)
-│   ├── 04-auth-service.yaml    # Deployment + Service (port 3004)
-│   ├── 05-catalog-service.yaml # Deployment x2 replicas + Service (port 3001)
-│   ├── 06-orders-service.yaml  # Deployment + Service (port 3002)
-│   ├── 07-notifications-service.yaml  # Deployment + Service (port 3003)
-│   ├── 08-ingress.yaml         # NGINX Ingress → collector.local/api/*
-│   └── README.md               # Guide complet déploiement Minikube
-├── auth-service/               # NestJS, port 3004, register/login JWT, rôles USER/ADMIN
-├── catalog-service/            # NestJS, port 3001, RMQ publisher
-├── orders-service/             # NestJS, port 3002, appelle catalog-service en REST
-├── notifications-service/      # NestJS, port 3003, RMQ consumer + REST GET /api/notifications
-├── frontend/                   # React + Vite, port 5173 (tourne en local, pas dans Docker/K8s)
-└── CONTEXTE-POUR-IA.md         # Ce fichier
+│   └── init-databases.sql      # Création des 4 bases
+├── k8s/
+│   ├── 00-namespace.yaml
+│   ├── 01-secrets.yaml
+│   ├── 02-postgres.yaml
+│   ├── 03-rabbitmq.yaml
+│   ├── 04-auth-service.yaml
+│   ├── 05-catalog-service.yaml # annotations prometheus.io/scrape
+│   ├── 06-orders-service.yaml
+│   ├── 07-notifications-service.yaml
+│   ├── 08-ingress.yaml         # Ingress HTTPS TLS + HSTS + cert-manager annotations
+│   ├── 09-cert-manager-issuer.yaml  # ClusterIssuer + CA + Certificate TLS collector.local
+│   └── README.md
+├── api-tests/
+│   └── run.mjs                 # 11 tests d'acceptation (auth, catalog, orders, commission 5%, metrics)
+├── load-tests/
+│   └── k6-collector.js         # Tests de charge (smoke/load/stress/spike)
+├── auth-service/               # NestJS port 3004 – JsonLogger JSON
+├── catalog-service/            # NestJS port 3001 – JsonLogger + /metrics Prometheus
+│   └── src/
+│       ├── json-logger.ts      # Logger JSON structuré (Loki-compatible)
+│       ├── metrics.service.ts  # Compteurs Prometheus in-process
+│       └── metrics.controller.ts  # GET /metrics
+├── orders-service/             # NestJS port 3002 – JsonLogger JSON
+├── notifications-service/      # NestJS port 3003 – JsonLogger JSON
+└── frontend/                   # React + Vite port 5173 (local uniquement)
 ```
 
 ---
@@ -154,12 +167,16 @@ npm test   # dans chaque dossier de service (catalog-service, orders-service, et
 | Environnement | Service | URL |
 |---|---|---|
 | Docker Compose | Frontend | http://localhost:5173 |
-| Docker Compose | Catalog API | http://localhost:3001 |
-| Docker Compose | Auth API | http://localhost:3004 |
+| Docker Compose | **HTTPS (Caddy)** | **https://localhost/api/*** |
+| Docker Compose | Catalog API (direct) | http://localhost:3001 |
+| Docker Compose | Auth API (direct) | http://localhost:3004 |
+| Docker Compose | Orders API (direct) | http://localhost:3002 |
 | Docker Compose | RabbitMQ mgmt | http://localhost:15672 |
 | Docker Compose | Adminer | http://localhost:8080 |
-| Minikube | Toutes les APIs | http://collector.local/api/* |
+| Minikube | **Toutes les APIs HTTPS** | **https://collector.local/api/*** |
+| Minikube | Métriques Prometheus | https://collector.local/metrics |
 | Minikube | RabbitMQ mgmt | http://\<minikube ip\>:31672 |
+| Minikube | Grafana | minikube service monitoring-grafana -n monitoring |
 
 ---
 
@@ -169,7 +186,7 @@ npm test   # dans chaque dossier de service (catalog-service, orders-service, et
 - Toute donnée sensible doit rester dans `.env` (Docker) ou `k8s/01-secrets.yaml` (K8s) — ne jamais hardcoder.
 - Le frontend tourne **en local** (`npm run dev`), pas dans Docker ni dans K8s.
 - Les noms de services K8s sont identiques aux noms docker-compose (`postgres`, `rabbitmq`, `catalog-service`, etc.) pour éviter de changer les variables d'environnement.
-- Prochaines étapes prioritaires : **HTTPS/TLS**, **observabilité**, **tests e2e**, **documentation qualité + plan de remédiation** pour la soutenance.
+- Prochaines étapes : **plan de remédiation sécurité** + **documentation processus qualité** pour la soutenance. L'implémentation technique est complète.
 - Continue en français sauf pour le code et les identifiants techniques.
 
 

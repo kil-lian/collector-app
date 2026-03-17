@@ -1,28 +1,40 @@
-# Prérequis : minikube addons enable ingress
+# Prérequis :
+#   1. minikube addons enable ingress
+#   2. kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.15.3/cert-manager.yaml
+#   3. kubectl apply -f k8s/09-cert-manager-issuer.yaml
 #
-# Routes :
-#   collector.local/api/auth/*         → auth-service:3004
-#   collector.local/api/catalog/*      → catalog-service:3001
-#   collector.local/api/orders/*       → orders-service:3002
-#   collector.local/api/notifications/* → notifications-service:3003
+# Routes HTTPS :
+#   https://collector.local/api/auth/*          → auth-service:3004
+#   https://collector.local/api/catalog/*       → catalog-service:3001
+#   https://collector.local/api/orders/*        → orders-service:3002
+#   https://collector.local/api/notifications/* → notifications-service:3003
 #
-# Ajout dans le fichier hosts (Windows) :
+# Ajouter dans C:\Windows\System32\drivers\etc\hosts (admin) :
 #   $(minikube ip)   collector.local
-#   Exemple : 192.168.49.2   collector.local
 #
-# Obtenir l'IP : minikube ip
+# Le Secret TLS "collector-tls" est créé automatiquement par cert-manager
+# (cf. k8s/09-cert-manager-issuer.yaml, Certificate "collector-tls").
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: collector-ingress
   namespace: collector
   annotations:
-    # Pas de réécriture : les services reçoivent le chemin complet (/api/auth/login, etc.)
+    # cert-manager : utilise le ClusterIssuer collector-ca-issuer pour signer
+    cert-manager.io/cluster-issuer: "collector-ca-issuer"
+    # NGINX : forcer HTTPS (redirection 301 HTTP -> HTTPS)
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # Timeouts
     nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts:
+        - collector.local
+      secretName: collector-tls   # Secret créé automatiquement par cert-manager
   rules:
     - host: collector.local
       http:

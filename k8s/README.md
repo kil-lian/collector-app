@@ -37,9 +37,10 @@ localhost:5173 (frontend Vite)
         │ depuis namespace collector
 ```
 
-**Point d'accès unique** : `http://collector.local/api/*` via `minikube tunnel`  
+**Point d'accès unique** : `https://collector.local/api/*` via `minikube tunnel` (TLS via cert-manager)  
 **Frontend** : `http://localhost:5173` (Vite, hors cluster)  
-**Grafana** : `minikube service grafana -n monitoring` (login : `admin` / `Grafana2024!`)
+**Grafana** : `minikube service grafana -n monitoring` (login : `admin` / `Grafana2024!`)  
+**Métriques Prometheus** : `https://collector.local/metrics` (catalog-service uniquement, scraped par Prometheus)
 
 ---
 
@@ -52,14 +53,13 @@ k8s/
 ├── 02-postgres.yaml              # PVC + Deployment + Service
 ├── 03-rabbitmq.yaml              # PVC + Deployment + Service (NodePort 31672)
 ├── 04-auth-service.yaml          # Deployment + Service (port 3004)
-├── 05-catalog-service.yaml       # Deployment x2 + Service (port 3001)
+├── 05-catalog-service.yaml       # Deployment x2 + Service (port 3001) – annot. Prometheus
 ├── 06-orders-service.yaml        # Deployment + Service (port 3002)
 ├── 07-notifications-service.yaml # Deployment + Service (port 3003)
-└── 08-ingress.yaml               # NGINX Ingress → collector.local/api/*
+├── 08-ingress.yaml               # NGINX Ingress HTTPS → collector.local + TLS cert-manager
+└── 09-cert-manager-issuer.yaml   # ClusterIssuer + CA + Certificate TLS (collector.local)
 
 monitoring-values.yaml            # Helm values : Loki + Promtail + Grafana + Prometheus
-                                  # (à la racine du projet — pas dans k8s/ pour éviter
-                                  #  que kubectl apply -f k8s/ ne l'interprète)
 ```
 
 ---
@@ -74,7 +74,15 @@ minikube start --cpus=4 --memory=6144 --driver=docker
 minikube addons enable ingress
 minikube addons enable metrics-server
 
-# 3. Ajouter collector.local dans le fichier hosts (PowerShell admin)
+# 3. Installer cert-manager (CRDs + controller)
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.15.3/cert-manager.yaml
+
+# 4. Attendre que cert-manager soit prêt
+kubectl wait --namespace cert-manager `
+  --for=condition=Ready pod --selector=app.kubernetes.io/instance=cert-manager `
+  --timeout=120s
+
+# 5. Ajouter collector.local dans le fichier hosts (PowerShell admin)
 Add-Content -Path "C:\Windows\System32\drivers\etc\hosts" -Value "127.0.0.1   collector.local"
 ```
 
@@ -95,10 +103,26 @@ docker build -t collector/catalog-service:latest       ./catalog-service
 docker build -t collector/orders-service:latest        ./orders-service
 docker build -t collector/notifications-service:latest ./notifications-service
 
-# 3. Déployer
+# 3. Déployer les manifests K8s (cert-manager doit déjà être installé)
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/01-secrets.yaml
+kubectl apply -f k8s/02-postgres.yaml
+kubectl apply -f k8s/03-rabbitmq.yaml
+kubectl apply -f k8s/04-auth-service.yaml
+kubectl apply -f k8s/05-catalog-service.yaml
+kubectl apply -f k8s/06-orders-service.yaml
+kubectl apply -f k8s/07-notifications-service.yaml
+kubectl apply -f k8s/09-cert-manager-issuer.yaml   # ClusterIssuer + Certificate TLS
+kubectl apply -f k8s/08-ingress.yaml               # Ingress HTTPS (après cert-manager ready)
+
+# Ou en une commande (cert-manager doit être installé avant)
 kubectl apply -f k8s/
 
-# 4. Suivre le démarrage (Ctrl+C pour quitter le watch)
+# 4. Vérifier que le certificat TLS est émis (Ready=True, ~30s après apply)
+kubectl get certificate -n collector
+kubectl describe certificate collector-tls -n collector
+
+# 5. Suivre le démarrage (Ctrl+C pour quitter le watch)
 kubectl get pods -n collector -w
 ```
 
@@ -358,12 +382,45 @@ kubectl delete namespace monitoring
 ## Tester les APIs
 
 ```powershell
-# Catalogue
-curl http://collector.local/api/catalog/items
+# Catalogue (HTTPS – ignorer le certificat auto-signé avec -k)
+curl -k https://collector.local/api/catalog/items
 
 # Auth
-curl http://collector.local/api/auth/me
+curl -k https://collector.local/api/auth/me
+
+# Métriques Prometheus (catalog-service)
+curl -k https://collector.local/metrics
 
 # RabbitMQ management UI (ouvre le navigateur)
 minikube service rabbitmq -n collector
+```
+
+## TLS – Importer la CA dans Windows (optionnel, évite l'avertissement navigateur)
+
+```powershell
+# Extraire le certificat CA généré par cert-manager
+kubectl get secret collector-ca-secret -n cert-manager -o jsonpath='{.data.tls\.crt}' | `
+  [System.Text.Encoding]::ASCII.GetString([System.Convert]::FromBase64String($_)) | `
+  Out-File -FilePath collector-ca.crt -Encoding ascii
+
+# Importer dans le magasin de certificats Windows (admin)
+Import-Certificate -FilePath collector-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
+```
+
+Après import, `https://collector.local` s'affiche sans avertissement dans Chrome/Edge/Firefox.
+
+## Vérifier le certificat TLS
+
+```powershell
+# État du certificat (Ready=True signifie que TLS fonctionne)
+kubectl get certificate -n collector
+
+# Détails (dates d'expiration, renouvellement...)
+kubectl describe certificate collector-tls -n collector
+
+# Tester le handshake TLS depuis PowerShell
+$req = [System.Net.HttpWebRequest]::Create("https://collector.local/api/catalog/items")
+$req.ServerCertificateValidationCallback = { $true }  # ignorer le cert auto-signé
+$resp = $req.GetResponse()
+Write-Host "TLS OK – status:" $resp.StatusCode
 ```

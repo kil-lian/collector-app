@@ -1,0 +1,82 @@
+# ─── Pré-requis ──────────────────────────────────────────────────────────────
+# Installer cert-manager AVANT d'appliquer ce fichier :
+#
+#   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.15.3/cert-manager.yaml
+#   kubectl wait --namespace cert-manager \
+#     --for=condition=Ready pod --selector=app.kubernetes.io/instance=cert-manager \
+#     --timeout=120s
+#
+# Ensuite :
+#   kubectl apply -f k8s/09-cert-manager-issuer.yaml
+#
+# ─── Stratégie : 3 niveaux (bootstrap → CA locale → certificat TLS) ──────────
+#
+#  1. ClusterIssuer "selfsigned-bootstrap"  → émet un certificat CA
+#  2. Certificate   "collector-ca"          → CA stockée dans le Secret "collector-ca-secret"
+#  3. ClusterIssuer "collector-ca-issuer"   → signe les certificats finaux avec la CA
+#  4. Certificate   "collector-tls"         → certificat TLS pour collector.local
+#     → stocké dans le Secret "collector-tls" référencé par l'Ingress
+#
+# Avantage : on peut exporter la CA et l'importer dans le navigateur/OS pour
+# que le certificat final soit reconnu "trusted" (meilleure démo que self-signed pur).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 1. ClusterIssuer bootstrap (self-signed, sert uniquement à émettre la CA)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+
+---
+# 2. Certificat CA local Collector (valide 10 ans)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: collector-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: "Collector Local CA"
+  subject:
+    organizations:
+      - Collector
+  secretName: collector-ca-secret
+  duration: 87600h   # 10 ans
+  renewBefore: 720h  # renouveler 30 j avant expiration
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+
+---
+# 3. ClusterIssuer qui signe avec la CA générée ci-dessus
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: collector-ca-issuer
+spec:
+  ca:
+    secretName: collector-ca-secret   # Secret créé dans cert-manager namespace
+
+---
+# 4. Certificat TLS pour collector.local (90 jours, auto-renouvelé)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: collector-tls
+  namespace: collector
+spec:
+  secretName: collector-tls
+  commonName: collector.local
+  dnsNames:
+    - collector.local
+  duration: 2160h    # 90 jours
+  renewBefore: 360h  # renouveler 15 j avant expiration
+  issuerRef:
+    name: collector-ca-issuer
+    kind: ClusterIssuer
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth

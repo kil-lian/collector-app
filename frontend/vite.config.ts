@@ -20,23 +20,27 @@ export default defineConfig({
     },
     proxy: {
       '/api/auth': {
-        target: 'http://collector.local',
+        target: 'https://collector.local',
         changeOrigin: true,
+        secure: false,
         timeout: 30000,
       },
       '/api/catalog': {
-        target: 'http://collector.local',
+        target: 'https://collector.local',
         changeOrigin: true,
+        secure: false,
         timeout: 30000,
       },
       '/api/orders': {
-        target: 'http://collector.local',
+        target: 'https://collector.local',
         changeOrigin: true,
+        secure: false,
         timeout: 30000,
       },
       '/api/notifications': {
-        target: 'http://collector.local',
+        target: 'https://collector.local',
         changeOrigin: true,
+        secure: false,
         timeout: 30000,
       },
     },

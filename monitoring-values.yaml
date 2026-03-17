@@ -97,29 +97,9 @@ grafana:
           jsonData:
             timeInterval: "15s"
 
-  dashboardProviders:
-    dashboardproviders.yaml:
-      apiVersion: 1
-      providers:
-        - name: default
-          orgId: 1
-          folder: Collector
-          type: file
-          disableDeletion: false
-          editable: true
-          options:
-            path: /var/lib/grafana/dashboards/default
-
-  dashboards:
-    default:
-      kubernetes-pods:
-        gnetId: 6336
-        revision: 1
-        datasource: Prometheus
-      loki-logs:
-        gnetId: 13639
-        revision: 2
-        datasource: Loki
+  sidecar:
+    dashboards:
+      enabled: false
 
 # ─── Prometheus ───────────────────────────────────────────────────────────────
 # Scrape uniquement les pods annotés avec prometheus.io/scrape: "true"
@@ -132,6 +112,8 @@ prometheus:
     retention: "24h"
   alertmanager:
     enabled: false
+  kube-state-metrics:
+    enabled: true
   pushgateway:
     enabled: false
   # Pas de scrape_configs custom : on laisse la config par défaut de Prometheus

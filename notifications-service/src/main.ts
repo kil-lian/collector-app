@@ -3,9 +3,12 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { JsonLogger } from './json-logger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    logger: new JsonLogger('notifications-service'),
+  });
 
   // Application hybride : HTTP + consommateur RabbitMQ
   app.connectMicroservice<MicroserviceOptions>({

@@ -1,0 +1,83 @@
+# Caddyfile – Reverse proxy HTTPS local pour Docker Compose
+#
+# Caddy génère automatiquement un certificat TLS auto-signé via "tls internal"
+# (utilise sa propre CA locale – aucun outil externe requis).
+#
+# Accès : https://localhost
+# Redirection HTTP→HTTPS : http://localhost → https://localhost
+#
+# Pour que le navigateur accepte le certificat sans avertissement :
+#   caddy trust   (depuis le container ou en local si Caddy est installé)
+# Sinon : accepter l'avertissement de sécurité dans le navigateur (démo locale).
+#
+# Routes :
+#   /api/auth/*          → auth-service:3004
+#   /api/catalog/*       → catalog-service:3001
+#   /api/orders/*        → orders-service:3002
+#   /api/notifications/* → notifications-service:3003
+
+{
+  # Utiliser les certificats locaux (évite les erreurs ACME sans domaine public)
+  local_certs
+  # Désactiver la télémétrie Caddy
+  admin off
+}
+
+https://localhost {
+  tls internal
+
+  # ── Routing vers les microservices ─────────────────────────────────────────
+
+  handle /api/auth/* {
+    reverse_proxy auth-service:3004 {
+      header_up Host {upstream_hostport}
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Real-IP {remote_host}
+    }
+  }
+
+  handle /api/catalog/* {
+    reverse_proxy catalog-service:3001 {
+      header_up Host {upstream_hostport}
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Real-IP {remote_host}
+    }
+  }
+
+  handle /api/orders/* {
+    reverse_proxy orders-service:3002 {
+      header_up Host {upstream_hostport}
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Real-IP {remote_host}
+    }
+  }
+
+  handle /api/notifications/* {
+    reverse_proxy notifications-service:3003 {
+      header_up Host {upstream_hostport}
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Real-IP {remote_host}
+    }
+  }
+
+  # ── Security headers ────────────────────────────────────────────────────────
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    X-XSS-Protection "1; mode=block"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
+  log {
+    output stdout
+    format json
+    level INFO
+  }
+}
+
+# Redirection HTTP → HTTPS
+http://localhost {
+  redir https://localhost{uri} permanent
+}

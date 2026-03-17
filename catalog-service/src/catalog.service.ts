@@ -3,12 +3,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ClientProxy } from '@nestjs/microservices';
 import { Item, ItemStatus } from './entities/item.entity';
+import { MetricsService } from './metrics.service';
 
 @Injectable()
 export class CatalogService {
   constructor(
     @InjectRepository(Item) private itemRepo: Repository<Item>,
     @Inject('COLLECTOR_EVENTS') private rmqClient: ClientProxy,
+    private readonly metrics: MetricsService,
   ) {}
 
   async create(data: Partial<Item>): Promise<Item> {
@@ -21,6 +23,7 @@ export class CatalogService {
       price: saved.price,
       sellerId: saved.sellerId,
     });
+    this.metrics.increment('catalog_items_created_total');
     return saved;
   }
 
@@ -33,6 +36,7 @@ export class CatalogService {
   async findOne(id: string): Promise<Item> {
     const item = await this.itemRepo.findOne({ where: { id } });
     if (!item) throw new NotFoundException(`Item ${id} introuvable`);
+    this.metrics.increment('catalog_items_fetched_total');
     return item;
   }
 
@@ -42,6 +46,7 @@ export class CatalogService {
     const saved = await this.itemRepo.save(item);
 
     this.rmqClient.emit('item.status_changed', { itemId: id, status });
+    this.metrics.increment('catalog_status_changes_total', { status });
     return saved;
   }
 
@@ -58,6 +63,7 @@ export class CatalogService {
       newPrice,
       sellerId: item.sellerId,
     });
+    this.metrics.increment('catalog_price_changes_total');
     return saved;
   }
 }

@@ -42,6 +42,26 @@ services:
     environment:
       ADMINER_DEFAULT_SERVER: postgres
 
+  # ─── HTTPS Reverse Proxy (TLS local auto-signé) ─────────────────────────────
+  # Accès HTTPS : https://localhost/api/*
+  # Caddy génère un certificat TLS auto-signé via sa CA locale ("tls internal").
+  # Pour accepter le cert dans le navigateur : "caddy trust" ou accepter l'avertissement.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - auth-service
+      - catalog-service
+      - orders-service
+      - notifications-service
+
   # ─── Microservices ─────────────────────────────────────────
 
   auth-service:
@@ -126,3 +146,5 @@ services:
 volumes:
   postgres_data:
   rabbitmq_data:
+  caddy_data:
+  caddy_config:

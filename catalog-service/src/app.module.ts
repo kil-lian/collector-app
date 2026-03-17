@@ -8,6 +8,8 @@ import { Item } from './entities/item.entity';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 import { JwtStrategy } from './auth/jwt.strategy';
+import { MetricsService } from './metrics.service';
+import { MetricsController } from './metrics.controller';
 
 @Module({
   imports: [
@@ -57,7 +59,7 @@ import { JwtStrategy } from './auth/jwt.strategy';
       },
     ]),
   ],
-  controllers: [CatalogController],
-  providers: [CatalogService, JwtStrategy],
+  controllers: [CatalogController, MetricsController],
+  providers: [CatalogService, JwtStrategy, MetricsService],
 })
 export class AppModule {}

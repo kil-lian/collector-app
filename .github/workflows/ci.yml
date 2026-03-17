@@ -199,12 +199,13 @@ jobs:
       - name: Validate K8s manifests (offline)
         run: |
           echo "=== Validation des manifests K8s ==="
+          # Exclure le fichier cert-manager (CRD custom, schémas non disponibles offline)
           kubeconform \
             -strict \
             -ignore-missing-schemas \
             -summary \
             -output pretty \
-            k8s/*.yaml
+            $(ls k8s/*.yaml | grep -v '09-cert-manager')
           echo "✓ Manifests K8s valides"
 
       - name: Install Helm
@@ -283,6 +284,7 @@ jobs:
         env:
           AUTH_URL: http://localhost:3004
           CATALOG_URL: http://localhost:3001
+          ORDERS_URL: http://localhost:3002
           NOTIFICATIONS_URL: http://localhost:3003
           ADMIN_DEFAULT_EMAIL: admin@collector.com
           ADMIN_DEFAULT_PASSWORD: Admin123!

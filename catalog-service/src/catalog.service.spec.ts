@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { CatalogService } from './catalog.service';
 import { Item, ItemStatus } from './entities/item.entity';
+import { MetricsService } from './metrics.service';
 
 const mockRepo = {
   create: jest.fn((dto) => dto),
@@ -12,6 +13,7 @@ const mockRepo = {
 };
 
 const mockRmq = { emit: jest.fn() };
+const mockMetrics = { increment: jest.fn() };
 
 describe('CatalogService', () => {
   let service: CatalogService;
@@ -22,6 +24,7 @@ describe('CatalogService', () => {
         CatalogService,
         { provide: getRepositoryToken(Item), useValue: mockRepo },
         { provide: 'COLLECTOR_EVENTS', useValue: mockRmq },
+        { provide: MetricsService, useValue: mockMetrics },
       ],
     }).compile();
 
