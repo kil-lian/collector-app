@@ -12,6 +12,61 @@
   z-index: 100;
 }
 
+.site-header--admin {
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+}
+
+.site-header--admin .main-nav a {
+  color: #e2e8f0;
+}
+
+.site-header--admin .main-nav a:hover {
+  color: #ffffff;
+  background: #111827;
+}
+
+.site-header--admin .main-nav a.active {
+  color: #ffffff;
+  background: #1f2937;
+}
+
+.site-header--admin .user-trigger {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.site-header--admin .user-trigger:hover {
+  background: #111827;
+}
+
+.site-header--admin .user-email {
+  color: #e2e8f0;
+}
+
+.site-header--admin .role-badge {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.site-header--admin .user-chevron {
+  color: #94a3b8;
+}
+
+.site-header--admin .user-menu {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.site-header--admin .user-menu-item {
+  color: #e2e8f0;
+}
+
+.site-header--admin .user-menu-item:hover {
+  background: #111827;
+}
+
 .header-inner {
   max-width: 1200px;
   margin: 0 auto;
@@ -30,10 +85,7 @@
 .logo-text {
   font-size: 1.35rem;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: #0f172a;
 }
 
 .main-nav {
@@ -91,7 +143,7 @@
   padding: 0.5rem 1rem;
   border-radius: 0.5rem;
   border: none;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  background: var(--color-primary);
   color: #fff;
   font-weight: 600;
   font-size: 0.9rem;

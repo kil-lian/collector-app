@@ -9,12 +9,13 @@ export function Layout() {
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const location = useLocation();
+  const isAdmin = user?.role === 'ADMIN';
 
   const isActive = (path: string) => location.pathname === path;
 
   return (
     <div className="layout-wrapper">
-      <header className="site-header">
+      <header className={`site-header ${isAdmin ? 'site-header--admin' : ''}`}>
         <div className="header-inner">
           <Link to="/" className="logo">
             <span className="logo-text">Collector.shop</span>

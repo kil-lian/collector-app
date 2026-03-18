@@ -82,7 +82,7 @@ Tu es un expert en communication technique et en création de supports de prése
 
 ---
 
-### SLIDE 3 — Lancement du pipeline CI/CD en direct ⚡
+### SLIDE 3 — Lancement du pipeline CI/CD en direct
 **Contenu visuel :** Capture d'écran de GitHub Actions avec le bouton "Run workflow" visible. Flèche indiquant "Je lance le pipeline maintenant — il tournera pendant ma présentation."
 
 **Notes de présentation :**
@@ -105,12 +105,12 @@ Tu es un expert en communication technique et en création de supports de prése
 
 ```mermaid
 flowchart TB
-    classDef frontend fill:#61dafb,stroke:#333,stroke-width:2px,color:#000
-    classDef gateway fill:#ff9900,stroke:#333,stroke-width:2px,color:#000
-    classDef service fill:#85C1E9,stroke:#333,stroke-width:2px,color:#000
-    classDef db fill:#F1C40F,stroke:#333,stroke-width:2px,color:#000
-    classDef broker fill:#E74C3C,stroke:#333,stroke-width:2px,color:#fff
-    classDef security fill:#2ECC71,stroke:#333,stroke-width:2px,color:#fff
+    classDef frontend fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef gateway fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef service fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef db fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef broker fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef security fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
 
     User((Utilisateur))
     App[Frontend React/Vite<br/>Port: 5173]:::frontend
@@ -199,16 +199,16 @@ sequenceDiagram
 ---
 
 ### SLIDE 7 — Protocole d'expérimentation (bac à sable)
-**Contenu visuel :** Tableau des 5 expérimentations avec colonne "Technologie", "Difficulté principale", "Décision". Icônes ✅ ou ⏳.
+**Contenu visuel :** Tableau des 5 expérimentations avec colonne "Technologie", "Difficulté principale", "Décision".
 
 | Technologie | Difficulté clé | Décision |
 |---|---|---|
-| RabbitMQ (pub/sub K8s) | Race condition démarrage + acks manquants | ✅ Adopté |
-| Minikube + Ingress NGINX | Images non accessibles, rewrite-target | ✅ Adopté |
-| cert-manager (TLS auto) | CRDs non validables kubeconform | ✅ Adopté |
-| Loki + Grafana (Helm) | prom-client trop lourd → in-process | ✅ Adopté |
-| GitHub Actions CI/CD | Services pas prêts au lancement des tests | ✅ Adopté |
-| Keycloak (OIDC) | Complexité d'intégration élevée | ⏳ Reporté V2 |
+| RabbitMQ (pub/sub K8s) | Race condition démarrage + acks manquants | Adopté |
+| Minikube + Ingress NGINX | Images non accessibles, rewrite-target | Adopté |
+| cert-manager (TLS auto) | CRDs non validables kubeconform | Adopté |
+| Loki + Grafana (Helm) | prom-client trop lourd → in-process | Adopté |
+| GitHub Actions CI/CD | Services pas prêts au lancement des tests | Adopté |
+| Keycloak (OIDC) | Complexité d'intégration élevée | Reporté V2 |
 
 **Notes de présentation :**
 > « Avant de coder, j'ai expérimenté chaque technologie phare en isolation. Cinq expérimentations documentées, avec pour chacune les difficultés rencontrées et les décisions d'adoption. Exemple concret : pour les métriques Prometheus, j'ai testé `prom-client` mais la dépendance était disproportionnée pour seulement 5 compteurs. J'ai implémenté un MetricsService in-process qui génère le format texte Prometheus directement — zéro dépendance externe, même résultat. Keycloak a été testé mais reporté en V2 : la complexité d'intégration était trop élevée pour le POC. »
@@ -222,10 +222,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    classDef trigger fill:#d3d3d3,stroke:#333,stroke-width:2px,color:#000
-    classDef test fill:#f9e79f,stroke:#333,stroke-width:2px,color:#000
-    classDef build fill:#aed6f1,stroke:#333,stroke-width:2px,color:#000
-    classDef sec fill:#f5b041,stroke:#333,stroke-width:2px,color:#000
+    classDef trigger fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef test fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef build fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef sec fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
 
     Push((Git Push / PR<br/>Branche main)):::trigger
 
@@ -261,7 +261,7 @@ flowchart LR
 
 ---
 
-### SLIDE 9 — Résultats CI/CD en direct 🔴🟢
+### SLIDE 9 — Résultats CI/CD en direct
 **Contenu visuel :** Capture d'écran du pipeline GitHub Actions en cours ou terminé. Mettre en évidence les jobs verts.
 
 **Notes de présentation :**
@@ -274,10 +274,10 @@ flowchart LR
 
 | # | Indicateur | ISO 25010 | Outil | Seuil | V1 |
 |---|---|---|---|---|---|
-| 1 | Taux de couverture tests | Maintenabilité | Jest | ≥ 80 % | 90–97 % ✅ |
-| 2 | Latence p95 APIs | Performance | k6 + Grafana | < 2 000 ms | 65 ms ✅ |
-| 3 | Taux d'erreur HTTP 5xx | Fiabilité | Loki + LogQL | < 1 % | 0,00 % ✅ |
-| 4 | Vulnérabilités CRITICAL | Sécurité | Trivy (CI) | 0 | 0 ✅ |
+| 1 | Taux de couverture tests | Maintenabilité | Jest | ≥ 80 % | 90–97 % |
+| 2 | Latence p95 APIs | Performance | k6 + Grafana | < 2 000 ms | 65 ms |
+| 3 | Taux d'erreur HTTP 5xx | Fiabilité | Loki + LogQL | < 1 % | 0,00 % |
+| 4 | Vulnérabilités CRITICAL | Sécurité | Trivy (CI) | 0 | 0 |
 
 **Notes de présentation :**
 > « Quatre indicateurs ancrés dans la norme ISO 25010. Chacun est outillé et mesuré automatiquement. Le coverage à 80 % est enforced : un push avec régression est bloqué en CI et localement via un hook pre-push Husky. La latence p95 à 65 ms sous 100 utilisateurs simultanés — je vais vous montrer ce résultat dans la slide suivante. Le taux d'erreur 5xx à zéro est tracé via les logs JSON structurés centralisés dans Loki. Le lien avec la dette technique : un indicateur qui se dégrade est un signal précoce — bien moins coûteux à corriger qu'un incident de production. »
@@ -291,8 +291,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    classDef phase fill:#ecf0f1,stroke:#2c3e50,stroke-width:2px
-    classDef tool fill:#bdc3c7,stroke:#333,stroke-width:1px
+    classDef phase fill:#f0f0f0,stroke:#333,stroke-width:2px,color:#000
+    classDef tool fill:#f0f0f0,stroke:#333,stroke-width:1px,color:#000
 
     Plan[1. PLANIFIER]:::phase
     Code[2. CODER]:::phase
@@ -321,11 +321,11 @@ flowchart LR
 
 | OWASP | Problème identifié | Statut |
 |---|---|---|
-| A02 — Défaillances cryptographiques | JWT_SECRET commité en clair dans Git | ✅ Corrigé |
-| A01 — Contrôle d'accès | `PATCH /price` sans authentification | 🟠 Plan P1 |
-| A05 — Mauvaise configuration | Dockerfile `start:dev` + root | 🟠 Plan P1 |
-| A07 — Authentification | Aucun rate limiting sur `/auth/login` | 🟠 Plan P1 |
-| A09 — Journalisation | Logs présents, alertes absentes | 🟡 Plan P2 |
+| A02 — Défaillances cryptographiques | JWT_SECRET commité en clair dans Git | Corrigé |
+| A01 — Contrôle d'accès | `PATCH /price` sans authentification | Plan P1 |
+| A05 — Mauvaise configuration | Dockerfile `start:dev` + root | Plan P1 |
+| A07 — Authentification | Aucun rate limiting sur `/auth/login` | Plan P1 |
+| A09 — Journalisation | Logs présents, alertes absentes | Plan P2 |
 
 **Notes de présentation :**
 > « L'analyse OWASP Top 10 sur la V1 a identifié cinq points. Une vulnérabilité critique a déjà été corrigée pendant cette évaluation : le JWT_SECRET était commité en clair dans le fichier de secrets Kubernetes. La correction : le fichier commité ne contient plus que des placeholders CHANGE_ME, le fichier avec les vraies valeurs est gitignored. Pour les quatre autres points, un plan de remédiation priorisé est défini. »
@@ -333,7 +333,7 @@ flowchart LR
 ---
 
 ### SLIDE 13 — Plan de remédiation : matrice de priorité
-**Contenu visuel :** Extrait de la matrice avec les 4 priorités P1→P4. Mettre en vert la ligne "corrigé". Code couleur 🔴🟠🟡🟢.
+**Contenu visuel :** Extrait de la matrice avec les 4 priorités P1→P4. Mettre en avant la ligne "corrigé". Priorités codées par couleur (P1 à P4).
 
 **Notes de présentation :**
 > « La matrice de priorité classe 15 actions selon leur impact et leur effort. Les P1 — à traiter avant toute mise en production — sont tous à faible effort : ajouter le guard JWT sur la route de prix, configurer `@nestjs/throttler` pour le rate limiting, corriger les Dockerfiles pour ne plus tourner en root avec `start:dev`. Les P4 — Keycloak, service mesh mTLS — sont des évolutions V2 qui ne bloquent pas le lancement. »
@@ -346,11 +346,11 @@ flowchart LR
 | Métrique | Résultat | Seuil | Statut |
 |---|---|---|---|
 | Requêtes totales | 14 929 | — | — |
-| Taux d'erreur | **0,00 %** | < 5 % | ✅ |
-| Checks passés | **100 %** | — | ✅ |
-| Latence p50 | 10 ms | — | ✅ |
-| Latence p95 | **65 ms** | < 2 000 ms | ✅ |
-| Latence max | 188 ms | — | ✅ |
+| Taux d'erreur | **0,00 %** | < 5 % | OK |
+| Checks passés | **100 %** | — | OK |
+| Latence p50 | 10 ms | — | OK |
+| Latence p95 | **65 ms** | < 2 000 ms | OK |
+| Latence max | 188 ms | — | OK |
 
 **Notes de présentation :**
 > « Le scénario spike simule un pic brutal de trafic : montée à 100 utilisateurs simultanés en quelques secondes, maintien, puis redescente. 14 929 requêtes en 2 minutes 20. Zéro erreur. Le p95 à 65 millisecondes est 30 fois en dessous du seuil. L'architecture microservices absorbe la charge sans dégradation. Ce résultat valide aussi un risque identifié dans le plan de remédiation : sans rate limiting, ce même débit de 100 req/s peut être utilisé pour une attaque par brute force sur l'authentification — d'où la priorité P1 sur le throttling. »

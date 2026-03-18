@@ -176,7 +176,6 @@ export function DashboardPage() {
                       type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Figurine Star Wars édition limitée"
                       required
                     />
                   </label>

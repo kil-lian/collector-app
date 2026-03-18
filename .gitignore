@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 
+db-backups/
 # Résultats des tests de charge
 load-tests/results/*.json
 

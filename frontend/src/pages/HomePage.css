@@ -17,10 +17,7 @@
 }
 
 .hero-brand {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: #0f172a;
 }
 
 .hero-subtitle {
@@ -50,7 +47,7 @@
 }
 
 .btn-hero-primary {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  background: var(--color-primary);
   color: #fff;
   border: none;
 }
@@ -151,8 +148,8 @@
 }
 
 .cta-box {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(236, 72, 153, 0.08));
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
   border-radius: 1rem;
   padding: 2rem;
   text-align: center;

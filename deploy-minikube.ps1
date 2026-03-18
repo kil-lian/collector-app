@@ -62,7 +62,7 @@ function Assert-Command {
 
 function Ensure-KubeApiHealthy {
     param([int]$TimeoutSec = 90)
-    Write-Doing "Verification sante API Kubernetes (readyz, max ${TimeoutSec}s)..."
+    Write-Doing "Verification sante API Kubernetes ..."
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
         $ready = kubectl get --raw="/readyz" 2>&1
@@ -329,9 +329,34 @@ if ($cmRunning) {
 # 3. Reset optionnel
 # ==============================================================================
 if ($Reset) {
-    Write-Step "Reset -- suppression namespace collector"
+    Write-Step "Reset -- vidage BDD + suppression namespace collector"
     $nsExists = kubectl get namespace collector --no-headers 2>$null
     if ($nsExists) {
+        Write-Doing "Sauvegarde PostgreSQL (pg_dump) avant suppression..."
+        $backupDir = Join-Path $ProjectRoot ("db-backups\reset_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+        try {
+            $podName = kubectl get pods -n collector -l app=postgres --no-headers -o jsonpath='{.items[0].metadata.name}' 2>$null
+            if (-not $podName) { throw "Pod postgres introuvable" }
+
+            $pgUserB64 = kubectl get secret postgres-secret -n collector -o jsonpath='{.data.POSTGRES_USER}' 2>$null
+            $pgPassB64 = kubectl get secret postgres-secret -n collector -o jsonpath='{.data.POSTGRES_PASSWORD}' 2>$null
+            if (-not $pgUserB64 -or -not $pgPassB64) { throw "Secret postgres-secret incomplet (POSTGRES_USER/PASSWORD)" }
+
+            $pgUser = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($pgUserB64))
+            $pgPass = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($pgPassB64))
+
+            New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+            $dbs = @("auth_db", "catalog_db", "orders_db", "notifications_db")
+            foreach ($db in $dbs) {
+                $dumpFile = Join-Path $backupDir ($db + ".sql")
+                Write-Host "  - pg_dump $db -> $dumpFile" -ForegroundColor DarkYellow
+                & kubectl exec -n collector $podName -- env "PGPASSWORD=$pgPass" pg_dump -U $pgUser -d $db 2>&1 | Out-File -FilePath $dumpFile -Encoding utf8
+            }
+            Write-OK "Sauvegarde BDD terminée : $backupDir"
+        } catch {
+            Write-Warn "Backup BDD avant reset impossible (on continue reset). Détail: $($_.Exception.Message)"
+        }
+
         kubectl delete namespace collector --grace-period=30
         Write-Host "  Attente suppression..." -NoNewline
         do {
@@ -356,7 +381,7 @@ if (-not $SkipBuild) {
     $Env:DOCKER_BUILDKIT = "0"
     Write-OK "docker-env pointe vers Minikube (BuildKit desactive)"
     if (-not $NoCacheBuild) {
-        Write-Warn "Build Docker avec cache actif (normalement plus rapide). Utiliser -NoCacheBuild pour forcer un rebuild complet."
+        Write-Warn "Build Docker avec cache actif. Utiliser -NoCacheBuild pour forcer un rebuild complet."
     }
 
     $buildServices = @(
@@ -550,11 +575,11 @@ if (-not $SkipMonitoring) {
     }
 
     if ($installed) {
-        Write-Doing "Mise a jour stack monitoring (helm upgrade) -- peut prendre 1-2 min..."
+        Write-Doing "Mise a jour stack monitoring (helm upgrade) -- "
         helm upgrade monitoring grafana/loki-stack --namespace monitoring --values monitoring-values.yaml
         Write-OK "Stack monitoring mise a jour"
     } else {
-        Write-Doing "Installation stack monitoring (helm install) -- peut prendre 2-3 min..."
+        Write-Doing "Installation stack monitoring (helm install) -- "
         helm install monitoring grafana/loki-stack --namespace monitoring --create-namespace --values monitoring-values.yaml
         Write-OK "Stack monitoring installee"
     }
@@ -643,7 +668,7 @@ minikube tunnel
         try {
             $grafanaCmd = @"
 `$host.UI.RawUI.WindowTitle = 'Grafana -- Collector'
-Write-Host 'Ouverture Grafana (login: admin / Grafana2024!)' -ForegroundColor Magenta
+Write-Host 'Ouverture Grafana' -ForegroundColor Magenta
 Write-Host 'Si le navigateur ne s''ouvre pas: minikube service monitoring-grafana -n monitoring --url' -ForegroundColor DarkGray
 minikube service monitoring-grafana -n monitoring
 "@
@@ -704,7 +729,7 @@ Write-Host "  Frontend    http://localhost:5173"                    -ForegroundC
 Write-Host "  Note        https://collector.local/ -> 404 attendu (pas de route '/' dans l'Ingress)" -ForegroundColor DarkGray
 Write-Host "  RabbitMQ    http://${MINIKUBE_IP}:31672"             -ForegroundColor Green
 if (-not $SkipMonitoring) {
-    Write-Host "  Grafana     ouvert automatiquement  (login: admin / Grafana2024!)" -ForegroundColor Green
+    Write-Host "  Grafana     ouvert automatiquement" -ForegroundColor Green
 }
 Write-Host ""
 Write-Host "  Commandes utiles :" -ForegroundColor DarkGray

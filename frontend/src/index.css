@@ -3,9 +3,7 @@
   line-height: 1.5;
   font-weight: 400;
   color: #0f172a;
-  background: radial-gradient(1200px circle at 20% 0%, #eef2ff 0%, transparent 55%),
-    radial-gradient(900px circle at 100% 10%, #ffe4e6 0%, transparent 45%),
-    #f8fafc;
+  background: #f8fafc;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
