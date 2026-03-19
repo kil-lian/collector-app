@@ -16,7 +16,7 @@ export function HomePage() {
     <div className="home-page">
       <section className="hero">
         <h1 className="hero-title">
-          Bienvenue sur <span className="hero-brand">Collector.shop</span>
+          Bienvenue sur <span className="hero-brand">Collector.shop - CI-CD</span>
         </h1>
         <p className="hero-subtitle">
           La marketplace d&apos;objets de collection entre particuliers. Achetez et vendez en toute confiance.
